@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../src/config.ts';
 import { prepareSite, writeSite } from '../src/render/site.ts';
-import { reportPage } from '../src/render/pages.ts';
+import { cardPage, reportPage } from '../src/render/pages.ts';
 import { rankLineSvg, barsSvg } from '../src/render/svg.ts';
 import { Store } from '../src/store/store.ts';
 import { excerptAround } from '../src/cards/excerpt.ts';
@@ -142,4 +142,59 @@ test('.env는 따옴표와 주석을 처리해 읽는다', () => {
   const env = parseDotenv('# 주석\nGENRANK_API_KEY="abc"\nGENRANK_PER_MINUTE=12 # 메모\n');
   assert.equal(env.GENRANK_API_KEY, 'abc');
   assert.equal(env.GENRANK_PER_MINUTE, '12');
+});
+
+function buildTheme(theme: 'a' | 'b' | 'c'): { index: string; out: string } {
+  const out = mkdtempSync(join(tmpdir(), `genrank-${theme}-`));
+  writeSite(site, out, theme);
+  return { index: readFileSync(join(out, 'index.html'), 'utf8'), out };
+}
+
+test('시안마다 첫 화면 배치가 다르다', () => {
+  const a = buildTheme('a');
+  const b = buildTheme('b');
+  const c = buildTheme('c');
+  // a: 카드마다 작은 그래프
+  assert.equal((a.index.match(/<li class="card"/g) ?? []).length, site.latest!.cards.length);
+  assert.equal((a.index.match(/class="mini"/g) ?? []).length, site.latest!.cards.length);
+  // b: 머리기사 한 장만 그래프, 나머지는 그래프 없는 기사 목록과 핵심 숫자
+  assert.equal((b.index.match(/class="card lead"/g) ?? []).length, 1);
+  const briefs = b.index.split('class="card brief"').slice(1);
+  assert.equal(briefs.length, site.latest!.cards.length - 1);
+  for (const item of briefs) {
+    const li = item.slice(0, item.indexOf('</li>'));
+    assert.ok(!li.includes('<svg'), '기사 목록에는 그래프가 없습니다');
+    assert.ok(li.includes('class="key"'));
+  }
+  // c: 썸네일 격자, 종류별 그래프 모양
+  assert.equal((c.index.match(/class="card tile"/g) ?? []).length, site.latest!.cards.length);
+  const tile = (kind: string) => c.index.split(`class="card tile" data-kind="${kind}"`)[1].split('</li>')[0];
+  assert.ok(tile('rank').includes('<path class="ln'));
+  assert.ok(!tile('split').includes('<path') && tile('split').includes('<rect'));
+  assert.ok(tile('regional').includes('<rect'));
+  assert.ok(tile('citation').includes('지난주') && tile('citation').includes('<path'));
+  for (const x of [a, b, c]) rmSync(x.out, { recursive: true, force: true });
+});
+
+test('첫 화면 머리말은 짧고 측정 상태는 한 줄 요약 뒤에 접혀 있다', () => {
+  const { index, out } = buildTheme('a');
+  const intro = /<p class="intro">([^<]+)<\/p>/.exec(index)![1];
+  assert.ok(intro.length <= 90, `소개 문단이 ${intro.length}자입니다`);
+  assert.match(index, /<details class="status"><summary>측정 주 <strong>2026-12-13<\/strong> 확정, <span class="notice">2026-12-20 주 측정 중<\/span><\/summary>/);
+  assert.ok(index.indexOf('class="cards') - index.indexOf('<main') < 3000, '첫 카드 앞 내용이 깁니다');
+  rmSync(out, { recursive: true, force: true });
+});
+
+test('카드 상세: 서비스별 언급 순서 표를 먼저 두고 발췌는 접으며 브랜드 이름을 굵게 한다', () => {
+  const card = site.latest!.cards.find((c) => c.kind === 'split')!;
+  const html = cardPage({ ...site, theme: 'a' }, card);
+  const tablePos = html.indexOf('class="order-table"');
+  const listPos = html.indexOf('class="answers"');
+  assert.ok(tablePos > 0 && tablePos < listPos);
+  assert.equal((html.match(/<tr><th scope="row">/g) ?? []).length >= card.answers.length, true);
+  const chatgpt = card.answers.find((a) => a.model === 'ChatGPT')!;
+  assert.ok(html.includes(`${chatgpt.focusRank}번째(${chatgpt.entityCount}곳 가운데)`));
+  assert.ok(html.includes(`<strong>${card.focus}</strong>`));
+  assert.ok(html.includes('class="excerpt clamp"'));
+  assert.ok(html.includes('class="expand-btn" aria-expanded="false"'));
 });

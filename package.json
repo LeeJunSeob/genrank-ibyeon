@@ -15,5 +15,8 @@
     "build:example": "node src/cli/build.ts --source=fixtures",
     "build:themes": "node src/cli/build.ts --source=fixtures --theme=a && node src/cli/build.ts --source=fixtures --theme=b && node src/cli/build.ts --source=fixtures --theme=c",
     "fixtures": "node scripts/make-fixtures.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5"
   }
 }

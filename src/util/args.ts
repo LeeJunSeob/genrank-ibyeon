@@ -15,10 +15,3 @@ export function argString(args: Record<string, string | true>, name: string, fal
   const v = args[name];
   return typeof v === 'string' && v !== '' ? v : fallback;
 }
-
-export function argNumber(args: Record<string, string | true>, name: string): number | undefined {
-  const v = args[name];
-  if (typeof v !== 'string') return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : undefined;
-}

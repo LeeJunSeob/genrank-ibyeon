@@ -1,0 +1,145 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { config } from '../src/config.ts';
+import { prepareSite, writeSite } from '../src/render/site.ts';
+import { reportPage } from '../src/render/pages.ts';
+import { rankLineSvg, barsSvg } from '../src/render/svg.ts';
+import { Store } from '../src/store/store.ts';
+import { excerptAround } from '../src/cards/excerpt.ts';
+import { josa } from '../src/util/korean.ts';
+import { parseDotenv } from '../src/util/env.ts';
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+const site = prepareSite(new Store('fixtures'), config);
+
+test('예시 데이터로 만든 이번 주 리포트에 카드 네 종류가 모두 나온다', () => {
+  const latest = site.latest!;
+  assert.equal(latest.week, '2026-12-13');
+  assert.ok(latest.cards.length >= config.cards.min && latest.cards.length <= config.cards.max);
+  assert.deepEqual([...new Set(latest.cards.map((c) => c.kind))].sort(), ['citation', 'rank', 'regional', 'split']);
+  for (let i = 1; i < latest.cards.length; i++) assert.ok(latest.cards[i - 1].importance >= latest.cards[i].importance);
+});
+
+test('카드 숫자는 같은 주 API 응답 값과 같다', () => {
+  const card = site.latest!.cards.find((c) => c.id === 'rank-leader-apps-video-streaming-movielab')!;
+  const rk = site.latest!.data.category('apps-video-streaming').rankings!;
+  const row = rk.rankings.find((r) => r.slug === 'movielab')!;
+  assert.match(card.body, new RegExp(`지난주 ${row.previous_rank}위에서 1위`));
+  assert.ok(card.facts.some((f) => f.origin === 'genrank' && f.value === `${row.rank}위`));
+});
+
+test('정적 사이트: 모든 데이터 화면에 출처와 측정 주, 예시 데이터 띠가 있다', () => {
+  const out = mkdtempSync(join(tmpdir(), 'genrank-site-'));
+  writeSite(site, out, 'b');
+  const pages = walk(out).filter((p) => p.endsWith('.html'));
+  assert.ok(pages.length > 10);
+  for (const p of pages) {
+    const html = readFileSync(p, 'utf8');
+    assert.ok(html.includes('출처: GenRank.com'), `${p}에 출처 표기가 없습니다`);
+    assert.ok(html.includes('예시 데이터로 만든 화면'), `${p}에 예시 데이터 띠가 없습니다`);
+    assert.ok(!/NaN|undefined/.test(html), `${p}에 NaN 또는 undefined가 있습니다`);
+  }
+  const index = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.ok(index.includes('측정 주 <strong>2026-12-13</strong>'));
+  assert.ok(index.includes('2026-12-20 주 측정이 진행 중입니다'));
+  assert.ok(existsSync(join(out, 'assets', 'style.css')));
+  assert.ok(readFileSync(join(out, 'assets', 'style.css'), 'utf8').includes('시안 b'));
+  rmSync(out, { recursive: true, force: true });
+});
+
+test('화면 문구에 줄표, 가운뎃점, 이모지를 쓰지 않는다', () => {
+  const out = mkdtempSync(join(tmpdir(), 'genrank-site-'));
+  writeSite(site, out, 'a');
+  for (const p of walk(out).filter((x) => x.endsWith('.html'))) {
+    const text = readFileSync(p, 'utf8').replace(/<[^>]+>/g, ' ');
+    assert.ok(!/[—–·•]/.test(text), `${p}에 줄표나 가운뎃점이 있습니다`);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(text), `${p}에 이모지가 있습니다`);
+  }
+  rmSync(out, { recursive: true, force: true });
+});
+
+test('빈 결과와 데이터 없음 상태를 따로 보인다', () => {
+  const latest = site.latest!;
+  const empty = reportPage(site, { ...latest, cards: [], candidates: 0 }, { root: '', isIndex: true });
+  assert.ok(empty.includes('기준을 넘은 이변이 없습니다'));
+  const none = reportPage({ ...site, weeks: [], latest: null }, null, { root: '', isIndex: true });
+  assert.ok(none.includes('아직 확정된 측정 주의 자료가 없습니다'));
+  assert.ok(none.includes('측정 진행 중'));
+});
+
+test('일부만 수집한 주와 지연 응답을 화면에 알린다', () => {
+  const latest = site.latest!;
+  const data = { ...latest.data, manifest: { ...latest.data.manifest!, status: 'partial' as const }, stale: ['categories.json'] };
+  const html = reportPage(site, { ...latest, data }, { root: '', isIndex: true });
+  assert.ok(html.includes('수집이 일부만 끝났습니다'));
+  assert.ok(html.includes('이전 계산값으로 받은 응답이 1건'));
+});
+
+test('순위선은 방법론이 끊긴 곳에서 선을 나누고 점선을 긋는다', () => {
+  const svg = rankLineSvg(
+    {
+      type: 'rankLine',
+      title: '시험',
+      caption: '',
+      weeks: ['2026-06-21', '2026-06-28', '2026-07-05', '2026-07-12'],
+      versions: ['3.6', '3.6', '4.3', '4.3'],
+      series: [{ name: '가', ranks: [1, 2, 2, 1], role: 'focus' }],
+      maxRank: 10,
+    },
+    { compact: false, continuity: config.detect.methodologyContinuity, id: 't' },
+  );
+  assert.equal((svg.match(/class="brk"/g) ?? []).length, 1);
+  const d = /class="ln ln-focus" d="([^"]+)"/.exec(svg)![1];
+  assert.equal((d.match(/M/g) ?? []).length, 2);
+  assert.ok(svg.includes('방법론 변경'));
+});
+
+test('막대 그래프는 값과 지난주 값을 함께 그린다', () => {
+  const svg = barsSvg(
+    {
+      type: 'bars',
+      title: '시험',
+      caption: '',
+      unit: 'pct',
+      rows: [{ label: '디렉터리', value: 0.49, prev: 0.18, note: '', role: 'focus' }],
+      legend: { now: '이번 주', prev: '지난주' },
+    },
+    { compact: false, continuity: [], id: 'b' },
+  );
+  assert.ok(svg.includes('49.0% (지난주 18.0%)'));
+  assert.equal((svg.match(/class="bar-prev"/g) ?? []).length, 2);
+});
+
+test('조사는 받침에 맞춰 고른다', () => {
+  assert.equal(josa('무비랩', '이/가'), '무비랩이');
+  assert.equal(josa('모아카드', '이/가'), '모아카드가');
+  assert.equal(josa('디렉터리', '으로/로'), '디렉터리로');
+  assert.equal(josa('언론', '으로/로'), '언론으로');
+  assert.equal(josa('포털', '으로/로'), '포털로');
+  assert.equal(josa('49.0%', '으로/로'), '49.0%로');
+  assert.equal(josa('ChatGPT', '과/와'), 'ChatGPT와');
+});
+
+test('답변 발췌는 브랜드 이름 둘레만 짧게 떼어 낸다', () => {
+  const text = '처음 문장입니다. '.repeat(20) + '여기에 맞닿음이 나옵니다. ' + '끝 문장입니다. '.repeat(20);
+  const ex = excerptAround(text, '맞닿음', 80);
+  assert.ok(ex.found);
+  assert.ok(ex.text.includes('맞닿음'));
+  assert.ok(ex.text.length <= 90);
+  assert.equal(excerptAround('짧은 답변', '없는이름', 80).found, false);
+});
+
+test('.env는 따옴표와 주석을 처리해 읽는다', () => {
+  const env = parseDotenv('# 주석\nGENRANK_API_KEY="abc"\nGENRANK_PER_MINUTE=12 # 메모\n');
+  assert.equal(env.GENRANK_API_KEY, 'abc');
+  assert.equal(env.GENRANK_PER_MINUTE, '12');
+});

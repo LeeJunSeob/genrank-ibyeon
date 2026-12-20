@@ -1,0 +1,147 @@
+{
+ "checkedAt": "2026-12-21T00:30:00Z",
+ "runs": {
+  "meta": {
+   "generated_at": "2026-12-14T01:00:00Z"
+  },
+  "runs": [
+   {
+    "id": "run-national-2026-12-20",
+    "week_start": "2026-12-20",
+    "scope": "national",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "running",
+    "questions_total": 6530,
+    "questions_completed": 4114,
+    "started_at": "2026-12-20T00:05:00Z",
+    "completed_at": null,
+    "routes": {
+     "batch": 20243,
+     "direct": 15672,
+     "openrouter": 2612
+    }
+   },
+   {
+    "id": "run-regional-2026-12-20",
+    "week_start": "2026-12-20",
+    "scope": "regional",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "running",
+    "questions_total": 1240,
+    "questions_completed": 781,
+    "started_at": "2026-12-20T00:05:00Z",
+    "completed_at": null,
+    "routes": {
+     "batch": 3844,
+     "direct": 2976,
+     "openrouter": 496
+    }
+   },
+   {
+    "id": "run-national-2026-12-13",
+    "week_start": "2026-12-13",
+    "scope": "national",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 6530,
+    "questions_completed": 6530,
+    "started_at": "2026-12-13T00:05:00Z",
+    "completed_at": "2026-12-14T00:40:00Z",
+    "routes": {
+     "batch": 20243,
+     "direct": 15672,
+     "openrouter": 2612
+    }
+   },
+   {
+    "id": "run-regional-2026-12-13",
+    "week_start": "2026-12-13",
+    "scope": "regional",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 1240,
+    "questions_completed": 1240,
+    "started_at": "2026-12-13T00:05:00Z",
+    "completed_at": "2026-12-14T00:40:00Z",
+    "routes": {
+     "batch": 3844,
+     "direct": 2976,
+     "openrouter": 496
+    }
+   },
+   {
+    "id": "run-national-2026-12-06",
+    "week_start": "2026-12-06",
+    "scope": "national",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 6530,
+    "questions_completed": 6530,
+    "started_at": "2026-12-06T00:05:00Z",
+    "completed_at": "2026-12-07T00:40:00Z",
+    "routes": {
+     "batch": 20243,
+     "direct": 15672,
+     "openrouter": 2612
+    }
+   },
+   {
+    "id": "run-regional-2026-12-06",
+    "week_start": "2026-12-06",
+    "scope": "regional",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 1240,
+    "questions_completed": 1240,
+    "started_at": "2026-12-06T00:05:00Z",
+    "completed_at": "2026-12-07T00:40:00Z",
+    "routes": {
+     "batch": 3844,
+     "direct": 2976,
+     "openrouter": 496
+    }
+   },
+   {
+    "id": "run-national-2026-11-29",
+    "week_start": "2026-11-29",
+    "scope": "national",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 6530,
+    "questions_completed": 6530,
+    "started_at": "2026-11-29T00:05:00Z",
+    "completed_at": "2026-11-30T00:40:00Z",
+    "routes": {
+     "batch": 20243,
+     "direct": 15672,
+     "openrouter": 2612
+    }
+   },
+   {
+    "id": "run-regional-2026-11-29",
+    "week_start": "2026-11-29",
+    "scope": "regional",
+    "language": "ko",
+    "trigger_type": "schedule",
+    "status": "completed",
+    "questions_total": 1240,
+    "questions_completed": 1240,
+    "started_at": "2026-11-29T00:05:00Z",
+    "completed_at": "2026-11-30T00:40:00Z",
+    "routes": {
+     "batch": 3844,
+     "direct": 2976,
+     "openrouter": 496
+    }
+   }
+  ]
+ },
+ "runsStale": null
+}

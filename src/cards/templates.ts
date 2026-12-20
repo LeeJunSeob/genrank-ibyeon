@@ -55,10 +55,10 @@ const rankRules: Rule<RankAnomaly>[] = [
     make: (a, cat) => ({
       title: `${cat} 1위 교체`,
       body:
-        `${josa(a.entity.name, '이/가')} 지난주 ${a.previousRank}위에서 이번 주 1위가 되었다.` +
+        `${josa(a.entity.name, '이/가')} 지난주 ${a.previousRank}위에서 이번 주 1위가 되었` +
         (a.displaced
-          ? ` 지난주 1위 ${josa(a.displaced.name, '은/는')} ${a.displaced.rank === null ? '순위표 밖으로 밀려났다.' : `${a.displaced.rank}위가 되었다.`}`
-          : ''),
+          ? `고, 지난주 1위 ${josa(a.displaced.name, '은/는')} ${a.displaced.rank === null ? '순위표 밖으로 밀려났다.' : `${a.displaced.rank}위가 되었다.`}`
+          : '다.'),
     }),
   },
   {
@@ -66,7 +66,7 @@ const rankRules: Rule<RankAnomaly>[] = [
     when: (a) => a.sub === 'new',
     make: (a, cat) => ({
       title: `${cat} ${a.rank}위에 새로 오른 ${a.entity.name}`,
-      body: `지난주 순위가 없던 ${josa(a.entity.name, '이/가')} 이번 주 ${cat} ${a.rank}위에 올랐다. 지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻이다.`,
+      body: `지난주 순위가 없던 ${josa(a.entity.name, '이/가')} 이번 주 ${cat} ${a.rank}위에 올랐다(지난주 순위가 없으면 새로 들어왔거나 지난주와 비교할 수 없는 경우다).`,
     }),
   },
   {
@@ -121,9 +121,9 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
     make: (a, cat) => ({
       title: `${a.region.name} ${cat} 질문 최다 언급, 전국 순위 밖의 ${a.top.name}`,
       body:
-        `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었다. ` +
-        `이름이 같은 브랜드는 전국 ${cat} 순위표에 없다.` +
-        (a.nationalLeader ? ` 전국 1위는 ${josa(a.nationalLeader.name, '이다/다')}.` : ''),
+        `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었으나, ` +
+        `이름이 같은 브랜드는 전국 ${cat} 순위표에 없다` +
+        (a.nationalLeader ? `(전국 1위는 ${a.nationalLeader.name}).` : '.'),
     }),
   },
   {
@@ -132,7 +132,7 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
     make: (a, cat) => ({
       title: `전국 ${a.nationalMatch!.rank}위 ${a.nationalMatch!.name}, ${a.region.name} ${cat} 질문에서는 최다 언급`,
       body:
-        `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었다. ` +
+        `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었고, ` +
         `이름이 같은 전국 브랜드 ${josa(a.nationalMatch!.name, '은/는')} 전국 순위 ${a.nationalMatch!.rank}위다(이름 대조에 따른 추정).`,
     }),
   },

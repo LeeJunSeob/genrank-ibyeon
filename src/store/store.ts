@@ -56,10 +56,11 @@ export class Store {
     return JSON.parse(readFileSync(p, 'utf8')) as T;
   }
 
-  writeJson(rel: string, value: unknown): void {
+  // 응답 본문은 한 줄로, 사람이 열어 볼 기록 파일(manifest, status)은 들여 써서 저장한다.
+  writeJson(rel: string, value: unknown, pretty = false): void {
     const p = this.file(rel);
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, JSON.stringify(value, null, 1) + '\n', 'utf8');
+    writeFileSync(p, JSON.stringify(value, null, pretty ? 1 : undefined) + '\n', 'utf8');
   }
 
   weekRel(week: Week, rel: string): string {
@@ -104,7 +105,7 @@ export class Store {
   }
 
   saveManifest(m: Manifest): void {
-    this.writeJson(this.weekRel(m.week, 'manifest.json'), m);
+    this.writeJson(this.weekRel(m.week, 'manifest.json'), m, true);
   }
 
   status(): Status | null {
@@ -120,7 +121,7 @@ export class Store {
   }
 
   saveBudget(s: BudgetState): void {
-    this.writeJson('budget.json', s);
+    this.writeJson('budget.json', s, true);
   }
 
   appendLog(entry: RequestLogEntry): void {

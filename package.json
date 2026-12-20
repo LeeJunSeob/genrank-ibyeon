@@ -1,0 +1,19 @@
+{
+  "name": "genrank-ibyeon",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI 추천 이변 노트. GenRank.com 주간 지수에서 이변을 골라 근거와 함께 기사 카드로 만드는 정적 사이트",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "collect": "node src/cli/collect.ts",
+    "build": "node src/cli/build.ts --source=data",
+    "build:example": "node src/cli/build.ts --source=fixtures",
+    "build:themes": "node src/cli/build.ts --source=fixtures --theme=a && node src/cli/build.ts --source=fixtures --theme=b && node src/cli/build.ts --source=fixtures --theme=c",
+    "fixtures": "node scripts/make-fixtures.ts"
+  }
+}

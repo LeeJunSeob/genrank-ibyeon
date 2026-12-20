@@ -1,0 +1,97 @@
+import type { Week } from '../api/types.ts';
+
+export type AnomalyKind = 'rank' | 'split' | 'regional' | 'citation';
+
+export const KIND_LABEL: Record<AnomalyKind, string> = {
+  rank: '순위 급변',
+  split: 'AI 서비스 간 분열',
+  regional: '지역 이변',
+  citation: '인용 출처 이동',
+};
+
+export const KIND_ORDER: AnomalyKind[] = ['rank', 'split', 'regional', 'citation'];
+
+export type EntityRef = { id: string; slug: string; name: string };
+
+export type RankAnomaly = {
+  kind: 'rank';
+  sub: 'leader' | 'up' | 'down' | 'new';
+  categoryKey: string;
+  week: Week;
+  previousWeek: Week | null;
+  entity: EntityRef;
+  rank: number;
+  previousRank: number | null;
+  // 1위 교체일 때 밀려난 직전 1위
+  displaced: (EntityRef & { rank: number | null }) | null;
+  // 직전 1위가 지난주까지 연속으로 1위였던 주 수(history로 계산, 없으면 null)
+  tenureWeeks: number | null;
+};
+
+export type SurfaceRate = {
+  model_id: string;
+  name: string;
+  mentions: number;
+  trials: number;
+  // mentions / trials, 이 서비스 계산값. 시도 수가 기준보다 적으면 null
+  rate: number | null;
+};
+
+export type SplitAnomaly = {
+  kind: 'split';
+  sub: 'gap' | 'only';
+  categoryKey: string;
+  week: Week;
+  window: { from_week: Week; to_week: Week };
+  entity: EntityRef;
+  rank: number;
+  high: SurfaceRate;
+  low: SurfaceRate;
+  gap: number;
+  rates: SurfaceRate[];
+};
+
+export type RegionalAnomaly = {
+  kind: 'regional';
+  sub: 'national' | 'peer';
+  categoryKey: string; // 지역 질문의 업종(leaf)
+  week: Week;
+  region: { id: string; slug: string; name: string };
+  questionSlug: string;
+  // 지역 질문에서 4주 언급 합이 가장 많은 지역 브랜드(이 서비스 집계)
+  top: EntityRef & { mentions: number };
+  // 이름 대조로 찾은 전국 브랜드(추정). 없으면 전국 순위 밖
+  nationalMatch: (EntityRef & { rank: number }) | null;
+  nationalLeader: (EntityRef & { rank: number }) | null;
+  // 지역끼리 비교: 같은 업종의 다른 지역에서 가장 많이 최다 언급된 이름
+  peer: { name: string; regions: number; of: number } | null;
+};
+
+export type TypeShare = { type: string; now: number; prev: number; delta: number };
+
+export type CitationAnomaly = {
+  kind: 'citation';
+  sub: 'type' | 'domain' | 'both';
+  categoryKey: string;
+  week: Week;
+  prevWeek: Week;
+  gain: TypeShare;
+  loss: TypeShare;
+  shares: TypeShare[];
+  topDomain: {
+    now: { domain: string; type: string; responses: number };
+    prev: { domain: string; type: string; responses: number };
+  } | null;
+  answersNow: number;
+  answersPrev: number;
+};
+
+export type Anomaly = RankAnomaly | SplitAnomaly | RegionalAnomaly | CitationAnomaly;
+
+export type Scored = {
+  anomaly: Anomaly;
+  magnitude: number;
+  interest: number;
+  rankHeight: number;
+  importance: number;
+};

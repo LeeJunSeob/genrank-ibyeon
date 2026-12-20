@@ -1,0 +1,240 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { config } from '../src/config.ts';
+import type {
+  CategoryCitationsResponse,
+  CategoryHistoryResponse,
+  CategoryMatrixResponse,
+  CategoryRankingsResponse,
+  QuestionResultsResponse,
+  Region,
+} from '../src/api/types.ts';
+import { comparable, segmentStarts } from '../src/detect/methodology.ts';
+import { detectRankShift, leaderTenure } from '../src/detect/rankShift.ts';
+import { detectServiceSplit } from '../src/detect/serviceSplit.ts';
+import { detectRegional, stripRegionPrefix, regionalTop } from '../src/detect/regional.ts';
+import { detectCitationShift } from '../src/detect/citationShift.ts';
+import { scoreAll, selectCards } from '../src/detect/score.ts';
+import type { Anomaly } from '../src/detect/types.ts';
+
+const cat = { key: 'apps-video', name_ko: '영상 앱', name_en: 'Video apps', level: 2, geo_mode: 'country' as const };
+const d = config.detect;
+
+function rankings(rows: [string, number, number | null][], version = '7.1'): CategoryRankingsResponse {
+  return {
+    meta: {},
+    category: cat,
+    week_start: '2026-12-13',
+    previous_week: '2026-12-06',
+    methodology_version: version,
+    total: rows.length,
+    offset: 0,
+    rankings: rows.map(([name, rank, prev]) => ({ id: `id-${name}`, slug: name, name, rank, score: 100 - rank, previous_rank: prev })),
+  };
+}
+
+function history(leaderByWeek: string[], versions: string[]): CategoryHistoryResponse {
+  const weeks = versions.map((v, i) => ({ week_start: `w${String(i).padStart(2, '0')}`, methodology_version: v }));
+  return {
+    meta: {},
+    category: cat,
+    weeks,
+    entities: [...new Set(leaderByWeek)].map((n) => ({ id: `id-${n}`, slug: n, name: n, current_rank: null })),
+    points: leaderByWeek.map((n, i) => ({ week_start: weeks[i].week_start, entity_id: `id-${n}`, rank: 1, score: 10 })),
+  };
+}
+
+test('방법론 4.x~7.x는 이어서 비교하고 3.x와는 끊는다', () => {
+  assert.equal(comparable('4.3', '7.1', d.methodologyContinuity), true);
+  assert.equal(comparable('3.6', '4.0', d.methodologyContinuity), false);
+  assert.equal(comparable('7.1', '8.0', d.methodologyContinuity), false);
+  assert.deepEqual(segmentStarts(['3.6', '3.6', '4.3', '7.0', '7.1'], d.methodologyContinuity), [0, 2]);
+});
+
+test('순위 급변: 1위 교체를 찾고 밀려난 1위를 함께 적는다', () => {
+  const r = rankings([['무비랩', 1, 3], ['온스크린', 2, 1], ['리플레이', 3, 2]]);
+  const out = detectRankShift({ rankings: r, history: null, cfg: d });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].sub, 'leader');
+  assert.equal(out[0].entity.name, '무비랩');
+  assert.equal(out[0].displaced?.name, '온스크린');
+  assert.equal(out[0].displaced?.rank, 2);
+});
+
+test('순위 급변: 상위 10위 안 큰 변동과 새 진입', () => {
+  const r = rankings([['가', 1, 1], ['나', 2, 7], ['다', 3, null], ['라', 9, 4], ['마', 10, 9]]);
+  const out = detectRankShift({ rankings: r, history: null, cfg: d });
+  const subs = out.map((a) => `${a.sub}:${a.entity.name}`).sort();
+  assert.deepEqual(subs, ['down:라', 'new:다', 'up:나']);
+});
+
+test('순위 급변: 방법론 메이저 번호가 바뀐 주는 비교하지 않는다', () => {
+  const r = rankings([['무비랩', 1, 3], ['온스크린', 2, 1]], '4.0');
+  const h: CategoryHistoryResponse = {
+    ...history(['온스크린', '무비랩'], ['3.6', '4.0']),
+  };
+  h.weeks[0].week_start = '2026-12-06';
+  h.weeks[1].week_start = '2026-12-13';
+  assert.deepEqual(detectRankShift({ rankings: r, history: h, cfg: d }), []);
+});
+
+test('직전 1위의 연속 1위 주 수는 방법론이 끊긴 곳에서 멈춘다', () => {
+  const h = history(['온', '온', '온', '온', '온'], ['3.6', '4.3', '4.3', '7.0', '7.1']);
+  assert.equal(leaderTenure(h, 'id-온', 'w04', d.methodologyContinuity), 4);
+});
+
+function matrix(rows: { name: string; rank: number; mentions: number[] }[], trials = 100): CategoryMatrixResponse {
+  const surfaces = ['chatgpt', 'briefing', 'gemini'].map((m) => ({ model_id: m, name: m, role: 'scored' as const, weight: 0.33 }));
+  return {
+    meta: {},
+    category: cat,
+    window: { from_week: '2026-11-22', to_week: '2026-12-13' },
+    surfaces,
+    rows: rows.map((r) => ({
+      id: `id-${r.name}`,
+      slug: r.name,
+      name: r.name,
+      rank: r.rank,
+      pinned: false,
+      cells: surfaces.map((s, i) => ({ model_id: s.model_id, trials, mentions: r.mentions[i] })),
+      total: { trials: trials * 3, mentions: r.mentions.reduce((a, b) => a + b, 0) },
+    })),
+  };
+}
+
+test('AI 서비스 간 분열: 서비스별 언급 비율 차이가 큰 브랜드를 찾는다', () => {
+  const m = matrix([
+    { name: '고른', rank: 1, mentions: [70, 60, 65] },
+    { name: '맞닿음', rank: 4, mentions: [58, 6, 30] },
+  ]);
+  const out = detectServiceSplit(m, d, '2026-12-13');
+  assert.equal(out.length, 1);
+  assert.equal(out[0].entity.name, '맞닿음');
+  assert.equal(out[0].high.model_id, 'chatgpt');
+  assert.equal(out[0].low.model_id, 'briefing');
+  assert.ok(Math.abs(out[0].gap - 0.52) < 1e-9);
+});
+
+test('AI 서비스 간 분열: 한 서비스에서만 상위인 경우를 따로 표시한다', () => {
+  const out = detectServiceSplit(matrix([{ name: '꿀잠', rank: 6, mentions: [5, 3, 47] }]), d, '2026-12-13');
+  assert.equal(out[0].sub, 'only');
+});
+
+test('AI 서비스 간 분열: 시도 수가 적은 서비스는 비율을 계산하지 않는다', () => {
+  assert.deepEqual(detectServiceSplit(matrix([{ name: '적음', rank: 1, mentions: [10, 0, 5] }], 10), d, '2026-12-13'), []);
+});
+
+const songpa: Region = {
+  id: 'rg-1', slug: 'songpa-gu', level: 'sigungu', parent_id: 'rg-0', name_ko: '송파구', name_en: 'Songpa-gu', aliases: ['송파'], leaves: [],
+};
+
+function regionalResult(slug: string, counts: [string, number][]): QuestionResultsResponse {
+  return {
+    question: { id: slug, slug, text: '치과 추천', status: 'active', replaced_by: null, region_id: 'rg', intent: 'best', topic: '', categories: [] },
+    week_start: '2026-12-13',
+    methodology_version: '7.1',
+    models: [],
+    responses: [],
+    cells_4w: {
+      from_week: '2026-11-22',
+      to_week: '2026-12-13',
+      cells: counts.map(([name, mentions]) => ({ model_id: 'm', trials: 24, mentions, mean_rank: 1.5, cited: null, entity_id: `r-${name}` })),
+    },
+    entities: counts.map(([name]) => ({ id: `r-${name}`, slug: name, name })),
+    meta: {},
+  };
+}
+
+test('지역 이름 떼기: 별칭으로 시작하는 지역 브랜드 이름을 전국 이름 꼴로 바꾼다', () => {
+  assert.equal(stripRegionPrefix('송파하얀숲치과', songpa), '하얀숲치과');
+  assert.equal(stripRegionPrefix('송파 하얀숲 치과', songpa), '하얀숲치과');
+  assert.equal(stripRegionPrefix('하얀숲치과', songpa), '하얀숲치과');
+});
+
+test('지역 질문 최다 언급은 4주 언급 합으로 정한다', () => {
+  const top = regionalTop(regionalResult('q', [['A', 5], ['B', 9], ['C', 7]]));
+  assert.equal(top?.name, 'B');
+  assert.equal(top?.mentions, 9);
+});
+
+test('지역 이변: 전국 순위가 낮거나 없는 브랜드가 지역 최다 언급이면 찾는다', () => {
+  const nat = rankings([['새봄치과', 1, 1], ['고른이치과', 2, 2], ['다온치과', 3, 3], ['하얀숲치과', 7, 7]]);
+  const out = detectRegional({
+    leafKey: 'dental',
+    week: '2026-12-13',
+    leafRankings: nat,
+    pairs: [{ region: songpa, slug: 'dental--songpa-gu', result: regionalResult('dental--songpa-gu', [['송파하얀숲치과', 19], ['송파새봄치과', 15]]) }],
+    cfg: d,
+  });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].nationalMatch?.rank, 7);
+  assert.equal(out[0].nationalLeader?.name, '새봄치과');
+});
+
+test('지역 이변: 지역끼리 최다 언급이 다른 곳을 찾는다', () => {
+  const nat = rankings([['새봄치과', 1, 1], ['고른이치과', 2, 2]]);
+  const mk = (slug: string, name: string, aliases: string[]): Region => ({ ...songpa, id: slug, slug, name_ko: name, aliases });
+  const regs = [mk('a-gu', '가구', ['가']), mk('b-gu', '나구', ['나']), mk('c-gu', '다구', ['다'])];
+  const pairs = [
+    { region: regs[0], slug: 'dental--a-gu', result: regionalResult('a', [['가새봄치과', 10]]) },
+    { region: regs[1], slug: 'dental--b-gu', result: regionalResult('b', [['나새봄치과', 10]]) },
+    { region: regs[2], slug: 'dental--c-gu', result: regionalResult('c', [['다고른이치과', 10]]) },
+  ];
+  const out = detectRegional({ leafKey: 'dental', week: '2026-12-13', leafRankings: nat, pairs, cfg: d });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].sub, 'peer');
+  assert.equal(out[0].region.slug, 'c-gu');
+  assert.equal(out[0].peer?.regions, 2);
+});
+
+function citations(week: string, shares: Record<string, number>, top: string): CategoryCitationsResponse {
+  const answers = 100;
+  return {
+    meta: {},
+    category: cat,
+    week_start: week,
+    weeks: [week],
+    answers: [{ model_id: 'm', asked: 110, answers, cited_answers: 90 }],
+    types: Object.entries(shares).map(([type, s]) => ({
+      type: type as never,
+      by_model: [{ model_id: 'm', responses: Math.round(s * answers), questions: 10, answers }],
+    })),
+    domains: [
+      { domain: top, type: 'directory', responses: 50, questions: 10, models: 1, by_model: [], urls: [] },
+      { domain: 'other.example', type: 'media', responses: 10, questions: 5, models: 1, by_model: [], urls: [] },
+    ],
+  };
+}
+
+test('인용 출처 이동: 유형 비중이 크게 바뀌고 최다 도메인이 바뀐 곳을 찾는다', () => {
+  const prev = citations('2026-12-06', { social: 0.46, directory: 0.18 }, 'blog.example');
+  const now = citations('2026-12-13', { social: 0.21, directory: 0.49 }, 'map.example');
+  const out = detectCitationShift(now, prev, d);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].sub, 'both');
+  assert.equal(out[0].gain.type, 'directory');
+  assert.equal(out[0].loss.type, 'social');
+  assert.equal(out[0].topDomain?.prev.domain, 'blog.example');
+});
+
+test('인용 출처 이동: 작은 변화는 넘기고, 서비스별 집계가 없는 주는 비교하지 않는다', () => {
+  const prev = citations('2026-12-06', { social: 0.4 }, 'a.example');
+  const now = citations('2026-12-13', { social: 0.43 }, 'a.example');
+  assert.deepEqual(detectCitationShift(now, prev, d), []);
+  assert.deepEqual(detectCitationShift({ ...now, answers: [] }, prev, d), []);
+});
+
+test('중요도와 카드 고르기: 종류마다 한 장을 먼저 넣고 카테고리당 상한을 지킨다', () => {
+  const r = rankings([['무비랩', 1, 3], ['온스크린', 2, 1], ['나', 3, 9], ['다', 4, null]]);
+  const anomalies: Anomaly[] = [
+    ...detectRankShift({ rankings: r, history: null, cfg: d }),
+    ...detectServiceSplit(matrix([{ name: '맞닿음', rank: 4, mentions: [58, 6, 30] }]), d, '2026-12-13'),
+  ];
+  const cats = [{ ...cat, parent_key: null, questions: 40, regional_questions: 0, brands: 10, leaders: [] }];
+  const scored = scoreAll(anomalies, cats, config);
+  assert.ok(scored.every((s) => s.importance > 0));
+  const picked = selectCards(scored, { ...config.cards, maxPerCategory: 2 });
+  assert.equal(picked.length, 2);
+  assert.ok(picked.some((s) => s.anomaly.kind === 'split'));
+  assert.ok(picked[0].importance >= picked[1].importance);
+});

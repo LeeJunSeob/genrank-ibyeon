@@ -61,7 +61,7 @@ test('화면 문구에 줄표, 가운뎃점, 이모지를 쓰지 않는다', () 
   writeSite(site, out, 'a');
   for (const p of walk(out).filter((x) => x.endsWith('.html'))) {
     const text = readFileSync(p, 'utf8').replace(/<[^>]+>/g, ' ');
-    assert.ok(!/[—–·•]/.test(text), `${p}에 줄표나 가운뎃점이 있습니다`);
+    assert.ok(!/[\u2014\u2013\u00b7\u2022]/.test(text), `${p}에 줄표나 가운뎃점이 있습니다`);
     assert.ok(!/\p{Extended_Pictographic}/u.test(text), `${p}에 이모지가 있습니다`);
   }
   rmSync(out, { recursive: true, force: true });

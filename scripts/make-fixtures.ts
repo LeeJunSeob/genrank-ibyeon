@@ -406,12 +406,12 @@ function questionsFor(c: CatDef, week: string): CategoryQuestionsResponse {
   };
 }
 
-function answerText(question: string, names: string[], seed: string): string {
-  if (names.length === 0) return `${question}에 대해서는 지역과 조건에 따라 선택이 달라집니다. 이용 목적을 먼저 정한 뒤 후기와 가격을 함께 비교해 보시기 바랍니다.`;
+function answerText(names: string[], seed: string): string {
+  if (names.length === 0) return `지역과 조건에 따라 선택이 달라집니다. 이용 목적을 먼저 정한 뒤 후기와 가격을 함께 비교해 보시기 바랍니다.`;
   const r = rng(seed);
   const pickTrait = () => TRAITS[Math.floor(r() * TRAITS.length)];
   const list = names.join(', ');
-  const parts = [`${question}라는 질문에 많이 거론되는 곳은 ${list}입니다.`];
+  const parts = [`조건에 따라 다르지만 자주 추천되는 곳은 ${list}입니다.`];
   names.slice(0, 3).forEach((n, i) => parts.push(`${i === 2 ? `${n}도` : josa(n, '은/는')} ${pickTrait()}.`));
   parts.push('이용 목적과 비용을 함께 비교해 보시기 바랍니다.');
   return parts.join(' ');
@@ -437,7 +437,7 @@ function nationalResults(c: CatDef, week: string): QuestionResultsResponse {
       week_start: week,
       route: m.collection === 'serp' ? ('direct' as const) : ('batch' as const),
       search_location: null,
-      response_text: isEmpty ? '' : answerText(d.text, ordered.map((b) => b.name), `${d.slug}|${m.model_id}|${week}`),
+      response_text: isEmpty ? '' : answerText(ordered.map((b) => b.name), `${d.slug}|${m.model_id}|${week}`),
       entities: isEmpty ? [] : ordered.map((b, i) => ({ id: b.id, slug: b.slug, name: b.name, rank: i + 1, role: 'answer' as const })),
       citations: isEmpty
         ? []
@@ -540,7 +540,7 @@ function regionalResults(leaf: string, region: Region, week: string): QuestionRe
         week_start: week,
         route: 'direct' as const,
         search_location: null,
-        response_text: answerText(text, names, `${slug}|${m.model_id}`),
+        response_text: answerText(names, `${slug}|${m.model_id}`),
         entities: names.map((n, i) => {
           const e = ents.find(([x]) => x === n)!;
           return { id: `ent-${e[1]}`, slug: e[1], name: n, rank: i + 1, role: 'answer' as const };

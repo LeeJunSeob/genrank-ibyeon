@@ -49,6 +49,7 @@ function layout(site: Site, o: { title: string; root: string; nav: Nav; week: st
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(o.title === t ? t : `${o.title} | ${t}`)}</title>
 <meta name="description" content="${esc(o.description)}">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="${o.root}assets/style.css">
 </head>
 <body>
@@ -82,10 +83,13 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   const confirmed = runOfWeek ? runOfWeek.status === 'completed' : true;
   const lines: string[] = [];
   lines.push(
-    `<p>측정 주 <strong>${esc(wb.week)}</strong>(${formatWeekLong(wb.week)} 일요일에 시작한 주), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.</p>`,
+    `<p>측정 주 <strong>${esc(wb.week)}</strong>(${formatWeekLong(wb.week)} 일요일 시작), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.` +
+      (m?.finishedAt ?? m?.updatedAt ? ` 마지막 수집 ${esc(formatKst((m?.finishedAt ?? m?.updatedAt)!))}.` : '') +
+      `</p>`,
   );
-  const collected = m?.finishedAt ?? m?.updatedAt;
-  if (collected) lines.push(`<p>마지막 수집 ${esc(formatKst(collected))}. 화면은 수집한 응답으로 미리 만든 것이라 열 때마다 API를 부르지 않습니다.</p>`);
+  lines.push(
+    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다.</p>`,
+  );
 
   if (isIndex) {
     const run = latestRun(site.status);
@@ -117,8 +121,8 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   return `<section class="status" aria-label="측정 주와 갱신 상태">${lines.join('\n')}</section>`;
 }
 
-function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean): string {
-  const o = { compact, continuity: cfg.detect.methodologyContinuity, id };
+function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, narrow = false): string {
+  const o = { compact, narrow, continuity: cfg.detect.methodologyContinuity, id };
   return spec.type === 'rankLine' ? rankLineSvg(spec, o) : barsSvg(spec, o);
 }
 
@@ -134,15 +138,13 @@ ${mini}
 </li>`;
 }
 
-function scopeSentence(site: Site, wb: WeekBuild): string {
+function scopeSentence(wb: WeekBuild): string {
   const total = wb.data.categories?.total ?? wb.data.byKey.size;
   const targets = wb.data.manifest?.targets.length ?? wb.data.byKey.size;
   return (
-    `이 화면은 AI 추천 동향을 기사와 뉴스레터로 다루는 기자와 마케터가 이번 주 기삿거리를 찾도록 만들었습니다. ` +
-    `${formatInt(total)}개 카테고리 전체의 1위를 매주 지난주와 대조하고, 변화 후보와 관심 상위 ${formatInt(targets)}개 카테고리는 순위 추이, AI 서비스별 언급, 인용 출처, 지역 질문까지 봅니다.` +
-    (wb.data.prevCategories ? ` 이번 주 1위가 바뀐 카테고리는 ${wb.leaderChanges.length}곳입니다.` : '') +
-    ` 기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다.`
-  ).replace(/\s+/g, ' ');
+    `기사와 뉴스레터를 쓰는 기자와 마케터가 이번 주 AI 추천이 크게 움직인 곳을 바로 찾도록 만든 주간 리포트입니다. ` +
+    `GenRank.com의 ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 변화 후보와 관심 상위 ${formatInt(targets)}개 카테고리는 순위 추이, AI 서비스별 언급, 인용 출처, 지역 질문까지 봅니다.`
+  );
 }
 
 export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; isIndex: boolean }): string {
@@ -184,8 +186,8 @@ ${wb.cards.map((c) => cardItem(c, o.root, site.cfg)).join('\n')}
     week: wb.week,
     description: `측정 주 ${wb.week}의 AI 추천 이변 ${wb.cards.length}건. 출처: GenRank.com`,
     body: `<h1>${o.isIndex ? '이번 주 AI 추천 이변' : `${esc(wb.week)} 주 AI 추천 이변`}</h1>
+<p class="intro">${esc(scopeSentence(wb))}</p>
 ${statusBlock(site, wb, o.isIndex)}
-<p class="intro">${esc(scopeSentence(site, wb))}</p>
 ${list}`,
   });
 }
@@ -216,7 +218,8 @@ function chartTable(spec: ChartSpec): string {
 function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string {
   return `<figure class="detail-figure">
 <h3>${esc(spec.title)}</h3>
-${chartSvg(spec, cfg, id, false)}
+<div class="chart-sm">${chartSvg(spec, cfg, `${id}-s`, false, true)}</div>
+<div class="chart-lg">${chartSvg(spec, cfg, id, false)}</div>
 <figcaption>${esc(spec.caption)} 출처: GenRank.com, 측정 주 ${esc(week)}.</figcaption>
 </figure>
 <details><summary>그래프 수치 표로 보기</summary>${chartTable(spec)}</details>`;

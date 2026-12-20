@@ -102,10 +102,10 @@ p { margin: 0.4em 0 0.8em; }
 .site-nav a { text-decoration: none; padding: 6px 0; display: inline-block; min-height: 44px; line-height: 32px; }
 .site-nav a[aria-current="page"] { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
 
-.status { border-bottom: 1px solid var(--rule); padding: 10px 0 12px; margin-bottom: 8px; font-size: 0.95rem; color: var(--ink-2); }
+.status { border-top: 1px solid var(--rule); padding: 8px 0 4px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.55; }
 .status p { margin: 0.2em 0; }
 .status .notice { color: var(--ink); font-weight: 600; }
-.intro { color: var(--ink-2); }
+.intro { color: var(--ink-2); margin-bottom: 10px; }
 
 .filters { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--rule); margin: 16px 0 4px; }
 .filters[hidden] { display: none; }
@@ -163,6 +163,8 @@ td.num { text-align: center; font-variant-numeric: tabular-nums; }
 .detail-figure { margin: 20px 0 8px; }
 .detail-figure h3 { margin: 0 0 6px; }
 .detail-figure svg { width: 100%; height: auto; display: block; }
+.chart-lg { display: none; }
+@media (min-width: 600px) { .chart-sm { display: none; } .chart-lg { display: block; } }
 .detail-figure figcaption { font-size: 0.85rem; color: var(--muted); margin-top: 6px; }
 details { font-size: 0.9rem; margin: 4px 0 16px; }
 summary { cursor: pointer; color: var(--accent); min-height: 32px; }

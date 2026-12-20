@@ -7,20 +7,38 @@ import { esc } from '../util/html.ts';
 import { formatInt, formatPct } from '../util/korean.ts';
 import { formatWeekShort } from '../util/week.ts';
 
-type Opts = { compact: boolean; continuity: number[][]; id: string };
+// compact: 카드 목록의 작은 그림, narrow: 휴대폰 폭에서 보는 상세 그림
+type Opts = { compact: boolean; narrow?: boolean; continuity: number[][]; id: string };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export function rankLineSvg(spec: RankLineSpec, o: Opts): string {
-  const W = o.compact ? 320 : 680;
-  const H = o.compact ? 132 : 300;
-  const m = o.compact ? { l: 30, r: 34, t: 10, b: 20 } : { l: 40, r: 128, t: 26, b: 34 };
+// 카드 목록의 작은 그림은 최근 12주와 강조한 선만 남기고 세로축을 그 범위에 맞춘다.
+export function compactRankSpec(spec: RankLineSpec): RankLineSpec {
+  const keep = 12;
+  const from = Math.max(0, spec.weeks.length - keep);
+  const lead = spec.series.filter((s) => s.role !== 'muted');
+  const series = (lead.length ? lead : spec.series.slice(0, 3)).map((s) => ({ ...s, ranks: s.ranks.slice(from) }));
+  const seen = series.flatMap((s) => s.ranks.filter((r): r is number => r !== null));
+  return {
+    ...spec,
+    weeks: spec.weeks.slice(from),
+    versions: spec.versions.slice(from),
+    series,
+    maxRank: Math.min(spec.maxRank, Math.max(5, ...seen)),
+  };
+}
+
+export function rankLineSvg(full: RankLineSpec, o: Opts): string {
+  const spec = o.compact ? compactRankSpec(full) : full;
+  const W = o.compact ? 320 : o.narrow ? 360 : 680;
+  const H = o.compact ? 128 : o.narrow ? 240 : 300;
+  const m = o.compact ? { l: 30, r: 96, t: 10, b: 20 } : o.narrow ? { l: 34, r: 100, t: 26, b: 30 } : { l: 40, r: 128, t: 26, b: 34 };
   const n = spec.weeks.length;
   const x = (i: number) => m.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
   const y = (rank: number) => m.t + ((rank - 1) / Math.max(1, spec.maxRank - 1)) * (H - m.t - m.b);
   const parts: string[] = [];
 
-  const ticks = [...new Set([1, 5, 10, spec.maxRank])].filter((t) => t <= spec.maxRank);
+  const ticks = [...new Set([1, 5, 10, spec.maxRank])].filter((t) => t <= spec.maxRank && (!o.compact || t !== 10 || spec.maxRank === 10));
   for (const t of ticks) {
     parts.push(`<line class="grid" x1="${m.l}" x2="${W - m.r}" y1="${r1(y(t))}" y2="${r1(y(t))}"/>`);
     parts.push(`<text class="ax" x="${m.l - 6}" y="${r1(y(t)) + 4}" text-anchor="end">${t}위</text>`);
@@ -52,24 +70,18 @@ export function rankLineSvg(spec: RankLineSpec, o: Opts): string {
     if (d) parts.push(`<path class="ln ln-${s.role}" d="${d}"/>`);
     const lastIdx = s.ranks.length - 1;
     const last = s.ranks[lastIdx];
-    if (last !== null && (s.role !== 'muted' || !o.compact)) {
+    if (last !== null) {
       parts.push(`<circle class="pt pt-${s.role}" cx="${r1(x(lastIdx))}" cy="${r1(y(last))}" r="${s.role === 'muted' ? 2.5 : 3.5}"/>`);
-      labels.push({ y: y(last), text: o.compact ? `${last}위` : `${s.name} ${last}위`, role: s.role });
+      labels.push({ y: y(last), text: `${clip(s.name, o.compact || o.narrow ? 6 : 10)} ${last}위`, role: s.role });
     }
   }
-  if (o.compact) {
-    // 작은 그림에는 강조한 선의 끝 순위만 적는다.
-    for (const l of labels.filter((v) => v.role !== 'muted').slice(-2)) {
-      parts.push(`<text class="lab lab-${l.role}" x="${W - m.r + 6}" y="${r1(l.y) + 4}">${esc(l.text)}</text>`);
-    }
-  } else {
-    labels.sort((a, b) => a.y - b.y);
-    let prevY = -Infinity;
-    for (const l of labels) {
-      const ly = Math.max(l.y, prevY + 14);
-      prevY = ly;
-      parts.push(`<text class="lab lab-${l.role}" x="${W - m.r + 8}" y="${r1(ly) + 4}">${esc(l.text)}</text>`);
-    }
+  // 끝 이름표가 겹치지 않도록 위에서부터 간격을 벌린다.
+  labels.sort((a, b) => a.y - b.y);
+  let prevY = -Infinity;
+  for (const l of labels) {
+    const ly = Math.max(l.y, prevY + 14);
+    prevY = ly;
+    parts.push(`<text class="lab lab-${l.role}" x="${W - m.r + 8}" y="${r1(ly) + 4}">${esc(l.text)}</text>`);
   }
 
   const xt = o.compact ? [0, n - 1] : [0, Math.floor((n - 1) / 2), n - 1];
@@ -85,13 +97,15 @@ export function rankLineSvg(spec: RankLineSpec, o: Opts): string {
   return wrap(W, H, o.id, summary, parts.join(''));
 }
 
-export function barsSvg(spec: BarsSpec, o: Opts): string {
-  const W = o.compact ? 320 : 680;
-  const labelW = o.compact ? 96 : 150;
+export function barsSvg(spec: BarsSpec, opts: Opts): string {
+  // 휴대폰 폭 상세 그림은 작은 그림 배치를 쓰되 폭과 줄 간격만 넓힌다.
+  const o = opts.narrow ? { ...opts, compact: true } : opts;
+  const W = opts.narrow ? 360 : o.compact ? 320 : 680;
+  const labelW = opts.narrow ? 118 : o.compact ? 108 : 160;
   const valueW = o.compact ? 48 : 120;
   const hasPrev = spec.rows.some((r) => r.prev !== null);
-  const rowH = o.compact ? (hasPrev ? 22 : 18) : hasPrev ? 34 : 28;
-  const top = !o.compact && spec.legend ? 26 : 4;
+  const rowH = opts.narrow ? (hasPrev ? 28 : 24) : o.compact ? (hasPrev ? 22 : 18) : hasPrev ? 34 : 28;
+  const top = spec.legend ? (o.compact ? 20 : 26) : 4;
   const H = top + spec.rows.length * rowH + 6;
   const maxVal = Math.max(...spec.rows.map((r) => Math.max(r.value, r.prev ?? 0)), spec.unit === 'pct' ? 0.1 : 1);
   const scaleMax = spec.unit === 'pct' ? Math.min(1, Math.ceil(maxVal * 10) / 10) : maxVal;
@@ -99,6 +113,10 @@ export function barsSvg(spec: BarsSpec, o: Opts): string {
   const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : `${formatInt(v)}회`);
   const parts: string[] = [];
 
+  if (o.compact && spec.legend) {
+    parts.push(`<rect class="bar-focus" x="0" y="4" width="9" height="9"/><text class="ax" x="13" y="12">이번 주</text>`);
+    parts.push(`<rect class="bar-prev" x="64" y="4" width="9" height="9"/><text class="ax" x="77" y="12">지난주</text>`);
+  }
   if (!o.compact && spec.legend) {
     parts.push(`<rect class="bar-focus" x="${labelW}" y="6" width="10" height="10"/>`);
     parts.push(`<text class="ax" x="${labelW + 14}" y="15">${esc(spec.legend.now)}</text>`);
@@ -111,7 +129,7 @@ export function barsSvg(spec: BarsSpec, o: Opts): string {
     const y0 = top + i * rowH;
     const mainH = hasPrev ? (o.compact ? 9 : 13) : o.compact ? 11 : 16;
     const mid = y0 + rowH / 2;
-    parts.push(`<text class="ax lab-row${r.role === 'focus' ? ' lab-focus' : ''}" x="${labelW - 8}" y="${r1(mid) + 4}" text-anchor="end">${esc(clip(r.label, o.compact ? 8 : 14))}</text>`);
+    parts.push(`<text class="ax lab-row${r.role === 'focus' ? ' lab-focus' : ''}" x="${labelW - 8}" y="${r1(mid) + 4}" text-anchor="end">${esc(fitWidth(r.label, labelW - 12))}</text>`);
     if (hasPrev) {
       parts.push(`<rect class="bar-${r.role}" x="${labelW}" y="${r1(mid - mainH)}" width="${r1(barW(r.value))}" height="${mainH}"/>`);
       parts.push(`<rect class="bar-prev" x="${labelW}" y="${r1(mid + 1)}" width="${r1(barW(r.prev ?? 0))}" height="${mainH - 3}"/>`);
@@ -131,6 +149,23 @@ export function barsSvg(spec: BarsSpec, o: Opts): string {
 
 function clip(s: string, n: number): string {
   return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+// 12px 글자의 대략 폭. 한글은 12, 그 밖은 7로 본다.
+function approxWidth(s: string): number {
+  let w = 0;
+  for (const ch of s) w += /[\u3131-\ud7a3]/.test(ch) ? 12 : 7;
+  return w;
+}
+
+function fitWidth(s: string, px: number): string {
+  if (approxWidth(s) <= px) return s;
+  let out = '';
+  for (const ch of s) {
+    if (approxWidth(out + ch + '…') > px) break;
+    out += ch;
+  }
+  return out + '…';
 }
 
 function wrap(W: number, H: number, id: string, summary: string, inner: string): string {

@@ -276,7 +276,8 @@ export function cardPage(site: Site, card: Card): string {
 <p class="kind-line">${esc(card.kindLabel)}, ${esc(card.categoryName)}, 측정 주 ${esc(card.week)}</p>
 <h1>${esc(card.title)}</h1>
 <p class="lead">${esc(card.body)}</p>
-<section class="quote" aria-label="인용 문구">
+<section class="quote" aria-labelledby="${quoteId}-h">
+<p class="meta" id="${quoteId}-h">기사에 옮겨 쓸 인용 문구(출처 포함)</p>
 <p id="${quoteId}">${esc(card.quote)}</p>
 <button type="button" class="copy-btn" data-target="${quoteId}" data-status="${quoteId}-s" hidden>인용 문구 복사</button><span class="copy-status" id="${quoteId}-s" aria-live="polite"></span>
 </section>

@@ -9,6 +9,14 @@ export const KIND_LABEL: Record<AnomalyKind, string> = {
   citation: '인용 출처 이동',
 };
 
+// 필터 버튼처럼 좁은 자리에 쓰는 짧은 이름
+export const KIND_SHORT: Record<AnomalyKind, string> = {
+  rank: '순위',
+  split: '분열',
+  regional: '지역',
+  citation: '출처',
+};
+
 export const KIND_ORDER: AnomalyKind[] = ['rank', 'split', 'regional', 'citation'];
 
 export type EntityRef = { id: string; slug: string; name: string };

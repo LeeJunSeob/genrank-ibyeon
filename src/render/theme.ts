@@ -30,8 +30,8 @@ export const THEMES: Record<ThemeId, { name: string; vars: string; extra: string
   --measure: 1120px;`,
     extra: `
 .site-head { border-bottom: 3px double var(--rule-strong); }
-.site-title { font-size: 1.6rem; letter-spacing: -0.01em; }
-h1 { font-size: 1.9rem; }
+.site-title { font-size: 1.3rem; letter-spacing: -0.01em; }
+h1 { font-size: 1.5rem; }
 .card h2 { font-size: 1.25rem; line-height: 1.35; }
 .card { border-top: 1px solid var(--rule-strong); }
 @media (min-width: 900px) {
@@ -89,7 +89,6 @@ body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--f
 a { color: var(--accent); text-underline-offset: 2px; }
 a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 h1, h2, h3, .site-title { font-family: var(--font-head); line-height: 1.3; color: var(--ink); }
-h1 { font-size: 1.6rem; margin: 0.4em 0 0.3em; }
 h2 { font-size: 1.2rem; margin: 1.6em 0 0.5em; }
 h3 { font-size: 1rem; margin: 1.2em 0 0.3em; }
 p { margin: 0.4em 0 0.8em; }
@@ -97,23 +96,25 @@ p { margin: 0.4em 0 0.8em; }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 16px; top: 8px; background: var(--bg); padding: 4px 8px; }
 
-.example-band { border-bottom: 1px solid var(--rule-strong); background: var(--head-bg); font-size: 0.9rem; }
-.example-band p { margin: 0; padding: 8px 0; }
+.example-band { border-bottom: 1px solid var(--rule-strong); background: var(--head-bg); font-size: 0.82rem; }
+.example-band p { margin: 0; padding: 4px 0; }
 
 .site-head { border-bottom: 1px solid var(--rule-strong); }
-.site-head .wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; padding-top: 14px; padding-bottom: 10px; }
-.site-title { font-size: 1.25rem; font-weight: 700; margin: 0; }
+.site-head .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 14px; padding-top: 4px; padding-bottom: 4px; }
+.site-title { font-size: 1.05rem; font-weight: 700; margin: 0; }
 .site-title a { color: inherit; text-decoration: none; }
-.site-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.95rem; }
-.site-nav a { text-decoration: none; padding: 6px 0; display: inline-block; min-height: 44px; line-height: 32px; }
+.site-nav { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 0.88rem; }
+.site-nav a { text-decoration: none; display: inline-block; min-height: 44px; line-height: 44px; }
 .site-nav a[aria-current="page"] { color: var(--ink); font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; }
 
-.status { border-top: 1px solid var(--rule); padding: 8px 0 4px; font-size: 0.88rem; color: var(--ink-2); line-height: 1.55; }
-.status p { margin: 0.2em 0; }
+.status { border-top: 1px solid var(--rule); font-size: 0.86rem; color: var(--ink-2); line-height: 1.55; margin: 0; }
+.status summary { color: var(--ink-2); padding: 8px 0; min-height: 0; }
+.status p { margin: 0.2em 0 0.5em; }
 .status .notice { color: var(--ink); font-weight: 600; }
-.intro { color: var(--ink-2); margin-bottom: 10px; }
+h1 { font-size: 1.35rem; margin: 0.5em 0 0.2em; }
+.intro { color: var(--ink-2); font-size: 0.92rem; line-height: 1.55; margin: 0 0 6px; }
 
-.filters { display: flex; flex-wrap: wrap; gap: 0 18px; border-bottom: 1px solid var(--rule); margin: 16px 0 4px; }
+.filters { display: flex; flex-wrap: wrap; gap: 0 16px; border-bottom: 1px solid var(--rule); margin: 0 0 4px; }
 .filters[hidden] { display: none; }
 .filters button { font: inherit; font-size: 0.95rem; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--ink-2); padding: 10px 0; min-height: 44px; cursor: pointer; }
 .filters button[aria-pressed="true"] { color: var(--ink); font-weight: 700; border-bottom-color: var(--accent); }
@@ -122,6 +123,7 @@ p { margin: 0.4em 0 0.8em; }
 .cards { list-style: none; margin: 0; padding: 0; }
 .card { border-top: 1px solid var(--rule); padding: 18px 0 16px; }
 .card[hidden] { display: none !important; }
+.filters + .filter-empty + .cards > .card:first-child { border-top: 0; }
 .card h2 { margin: 0 0 0.35em; font-size: 1.1rem; }
 .card h2 a { color: var(--ink); text-decoration: none; }
 .card h2 a:hover { text-decoration: underline; }

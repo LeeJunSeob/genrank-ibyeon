@@ -2,7 +2,7 @@ import type { Card, ChartSpec, Fact } from '../cards/build.ts';
 import type { Run } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { WeekData } from '../data/load.ts';
-import { KIND_LABEL, KIND_ORDER } from '../detect/types.ts';
+import { KIND_LABEL, KIND_ORDER, KIND_SHORT } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
 import { esc } from '../util/html.ts';
 import { formatInt, formatPct } from '../util/korean.ts';
@@ -39,7 +39,7 @@ function layout(site: Site, o: { title: string; root: string; nav: Nav; week: st
   const navLink = (href: string, label: string, key: Nav) =>
     `<a href="${o.root}${href}"${o.nav === key ? ' aria-current="page"' : ''}>${label}</a>`;
   const band = site.example
-    ? `<div class="example-band"><div class="wrap"><p>예시 데이터로 만든 화면입니다. 브랜드 이름, 도메인, 숫자는 모두 가상이며 GenRank.com의 실제 결과가 아닙니다.</p></div></div>`
+    ? `<div class="example-band"><div class="wrap"><p>예시 데이터로 만든 화면입니다. 브랜드와 숫자는 모두 가상입니다.</p></div></div>`
     : '';
   const weekLine = o.week ? `출처: GenRank.com. 측정 주 ${esc(o.week)}.` : '출처: GenRank.com.';
   return `<!doctype html>
@@ -57,7 +57,7 @@ function layout(site: Site, o: { title: string; root: string; nav: Nav; week: st
 ${band}
 <header class="site-head"><div class="wrap">
 <p class="site-title"><a href="${o.root}index.html">${esc(t)}</a></p>
-<nav class="site-nav" aria-label="주요 화면">${navLink('index.html', '이번 주 리포트', 'index')}${navLink('archive.html', '지난 리포트', 'archive')}${navLink('about.html', '기준과 한계', 'about')}</nav>
+<nav class="site-nav" aria-label="주요 화면">${navLink('index.html', '이번 주', 'index')}${navLink('archive.html', '지난 리포트', 'archive')}${navLink('about.html', '기준과 한계', 'about')}</nav>
 </div></header>
 <main id="main" class="wrap">
 ${o.body}
@@ -77,48 +77,58 @@ export function latestRun(status: Status | null): Run | null {
   return runs.sort((a, b) => b.week_start.localeCompare(a.week_start))[0] ?? null;
 }
 
+// 측정 주와 갱신 상태. 한 줄 요약만 보이고 자세한 내용은 펼쳐 본다.
 function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   const m = wb.data.manifest;
   const runOfWeek = (wb.data.runs?.runs ?? site.status?.runs.runs ?? []).find((r) => r.week_start === wb.week && r.scope === 'national');
   const confirmed = runOfWeek ? runOfWeek.status === 'completed' : true;
+  const flags: string[] = [];
   const lines: string[] = [];
   lines.push(
-    `<p>측정 주 <strong>${esc(wb.week)}</strong>(${formatWeekLong(wb.week)} 일요일 시작), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.` +
+    `<p>측정 주 ${esc(wb.week)}(${formatWeekLong(wb.week)} 일요일 시작), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.` +
       (m?.finishedAt ?? m?.updatedAt ? ` 마지막 수집 ${esc(formatKst((m?.finishedAt ?? m?.updatedAt)!))}.` : '') +
-      `</p>`,
+      ` 화면은 수집한 응답으로 미리 만든 것이라 열 때마다 API를 부르지 않습니다.</p>`,
   );
   lines.push(
-    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다.</p>`,
+    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
   );
 
   if (isIndex) {
     const run = latestRun(site.status);
     if (run && run.week_start > wb.week && run.status !== 'completed') {
       const progress = run.questions_total > 0 ? `(질문 ${formatInt(run.questions_completed)}/${formatInt(run.questions_total)} 완료)` : '';
+      flags.push(run.status === 'running' ? `${run.week_start} 주 측정 중` : `${run.week_start} 주 측정 실패`);
       lines.push(
         run.status === 'running'
-          ? `<p class="notice">${esc(run.week_start)} 주 측정이 진행 중입니다${progress}. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`
-          : `<p class="notice">${esc(run.week_start)} 주 측정이 실패로 기록되었습니다. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`,
+          ? `<p>${esc(run.week_start)} 주 측정이 진행 중입니다${progress}. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`
+          : `<p>${esc(run.week_start)} 주 측정이 실패로 기록되었습니다. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`,
       );
     }
     if (site.status?.runsStale) {
-      lines.push(`<p class="notice">측정 상태를 확인할 때 GenRank가 이전 응답을 보냈습니다(${esc(formatKst(site.status.runsStale))} 계산). 다음 확인에서 다시 판정합니다.</p>`);
+      flags.push('측정 상태 재확인 필요');
+      lines.push(`<p>측정 상태를 확인할 때 GenRank가 이전 응답을 보냈습니다(${esc(formatKst(site.status.runsStale))} 계산). 다음 확인에서 다시 판정합니다.</p>`);
     }
   } else if (site.latest && site.latest.week !== wb.week) {
-    lines.push(`<p class="notice">지난 리포트입니다. 최신 리포트는 <a href="../../index.html">첫 화면</a>에 있습니다.</p>`);
+    flags.push('지난 리포트');
+    lines.push(`<p>지난 리포트입니다. 최신 리포트는 <a href="../../index.html">첫 화면</a>에 있습니다.</p>`);
   }
   if (m?.status === 'partial' || m?.status === 'collecting') {
     const done = m.targets.filter((k) => wb.data.category(k).rankings !== null).length;
+    flags.push(`일부만 수집(${done}/${m.targets.length})`);
     lines.push(
-      `<p class="notice">이번 주 수집이 일부만 끝났습니다(세부 대상 ${done}/${m.targets.length}개 카테고리). 남은 카테고리는 다음 실행에서 이어 받고, 그때 카드가 늘어날 수 있습니다.</p>`,
+      `<p>이번 주 수집이 일부만 끝났습니다(세부 대상 ${done}/${m.targets.length}개 카테고리). 남은 카테고리는 다음 실행에서 이어 받고, 그때 카드가 늘어날 수 있습니다.</p>`,
     );
   }
   if (wb.data.stale.length > 0) {
+    flags.push(`지연 응답 ${wb.data.stale.length}건`);
     lines.push(
-      `<p class="notice">GenRank가 제때 답하지 못해 이전 계산값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
+      `<p>GenRank가 제때 답하지 못해 이전 계산값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
     );
   }
-  return `<section class="status" aria-label="측정 주와 갱신 상태">${lines.join('\n')}</section>`;
+  const summary =
+    `측정 주 <strong>${esc(wb.week)}</strong> ${confirmed ? '확정' : '확정 전'}` +
+    (flags.length ? `, <span class="notice">${flags.map(esc).join(', ')}</span>` : '');
+  return `<details class="status"><summary>${summary}</summary>${lines.join('\n')}</details>`;
 }
 
 function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, narrow = false): string {
@@ -145,10 +155,7 @@ ${mini}
 function scopeSentence(wb: WeekBuild): string {
   const total = wb.data.categories?.total ?? wb.data.byKey.size;
   const targets = wb.data.manifest?.targets.length ?? wb.data.byKey.size;
-  return (
-    `기사와 뉴스레터를 쓰는 기자와 마케터가 이번 주 AI 추천이 크게 움직인 곳을 바로 찾도록 만든 주간 리포트입니다. ` +
-    `GenRank.com의 ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 변화 후보와 관심 상위 ${formatInt(targets)}개 카테고리는 순위 추이, AI 서비스별 언급, 인용 출처, 지역 질문까지 봅니다.`
-  );
+  return `기자와 마케터를 위한 주간 리포트입니다. ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 관심 상위 ${formatInt(targets)}개는 세부 지표까지 봐 크게 움직인 곳만 골랐습니다.`;
 }
 
 export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; isIndex: boolean }): string {
@@ -171,8 +178,8 @@ export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; 
 
   const counts = new Map(KIND_ORDER.map((k) => [k, wb.cards.filter((c) => c.kind === k).length]));
   const filters = `<div class="filters" role="group" aria-label="카드 종류" hidden>
-<button type="button" data-kind="all" aria-pressed="true">전체 ${wb.cards.length}</button>
-${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="false">${KIND_LABEL[k]} ${counts.get(k)}</button>`).join('\n')}
+<button type="button" data-kind="all" aria-pressed="true" aria-label="전체 ${wb.cards.length}장">전체 ${wb.cards.length}</button>
+${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="false" aria-label="${KIND_LABEL[k]} ${counts.get(k)}장">${KIND_SHORT[k]} ${counts.get(k)}</button>`).join('\n')}
 </div>`;
   const list =
     wb.cards.length === 0
@@ -189,7 +196,7 @@ ${wb.cards.map((c, i) => cardItem(c, o.root, site.cfg, i === 0)).join('\n')}
     nav: o.isIndex ? 'index' : 'archive',
     week: wb.week,
     description: `측정 주 ${wb.week}의 AI 추천 이변 ${wb.cards.length}건. 출처: GenRank.com`,
-    body: `<h1>${o.isIndex ? '이번 주 AI 추천 이변' : `${esc(wb.week)} 주 AI 추천 이변`}</h1>
+    body: `<h1>${esc(wb.week)} 주 AI 추천 이변</h1>
 <p class="intro">${esc(scopeSentence(wb))}</p>
 ${statusBlock(site, wb, o.isIndex)}
 ${list}`,

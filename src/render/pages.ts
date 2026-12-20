@@ -126,9 +126,13 @@ function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, na
   return spec.type === 'rankLine' ? rankLineSvg(spec, o) : barsSvg(spec, o);
 }
 
-function cardItem(card: Card, root: string, cfg: Config): string {
+function cardItem(card: Card, root: string, cfg: Config, lead: boolean): string {
   const href = `${root}weeks/${card.week}/cards/${card.id}.html`;
-  const mini = card.primary ? `<div class="mini">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` : '';
+  // 작은 그림과 큰 그림을 함께 넣고, 시안 c의 넓은 화면에서만 큰 그림을 보인다.
+  const mini = card.primary
+    ? `<div class="mini"><div class="mini-sm">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` +
+      `<div class="mini-lg">${chartSvg(card.primary, cfg, `ml-${card.id}`, false, !lead)}</div></div>`
+    : '';
   return `<li class="card" data-kind="${card.kind}">
 <h2><a href="${href}">${esc(card.title)}</a></h2>
 <p class="body">${esc(card.body)}</p>
@@ -176,7 +180,7 @@ ${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="fa
       : `${filters}
 <p class="filter-empty" hidden>이 종류의 카드는 이번 주에 없습니다.</p>
 <ol class="cards">
-${wb.cards.map((c) => cardItem(c, o.root, site.cfg)).join('\n')}
+${wb.cards.map((c, i) => cardItem(c, o.root, site.cfg, i === 0)).join('\n')}
 </ol>`;
 
   return layout(site, {

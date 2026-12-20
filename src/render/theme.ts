@@ -35,11 +35,12 @@ h1 { font-size: 1.9rem; }
 .card h2 { font-size: 1.25rem; line-height: 1.35; }
 .card { border-top: 1px solid var(--rule-strong); }
 @media (min-width: 900px) {
-  .cards { columns: 2; column-gap: 40px; column-rule: 1px solid var(--rule); }
-  .card { break-inside: avoid; }
-  .card:first-child { column-span: all; border-top-width: 2px; }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
+  .card:nth-child(2n+3) { border-left: 1px solid var(--rule); padding-left: 20px; margin-left: -20px; }
+  .card:first-child { grid-column: 1 / -1; border-top-width: 2px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 32px; }
   .card:first-child h2 { font-size: 1.7rem; }
-  .card:first-child .mini svg { max-width: 640px; }
+  .card:first-child .mini { grid-column: 2; grid-row: 1 / span 4; }
+  .card:first-child .mini svg { max-width: 420px; }
 }`,
   },
   c: {
@@ -55,6 +56,11 @@ h1 { font-size: 1.9rem; }
 .card { display: flex; flex-direction: column; }
 .card .mini { order: -1; margin: 0 0 12px; }
 .card .mini svg { max-width: 100%; }
+@media (min-width: 820px) {
+  .card .mini-sm { display: none; }
+  .card .mini-lg { display: block; }
+  .card:not(:first-child) .mini-lg svg { max-width: 440px; }
+}
 .card h2 { font-size: 1.15rem; }
 @media (min-width: 820px) {
   .cards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
@@ -122,6 +128,7 @@ p { margin: 0.4em 0 0.8em; }
 .card .body { margin: 0 0 0.6em; color: var(--ink-2); }
 .card .mini { margin: 8px 0; }
 .card .mini svg { width: 100%; height: auto; max-width: 340px; display: block; }
+.card .mini-lg { display: none; }
 .meta, .src { font-size: 0.85rem; color: var(--muted); margin: 0.2em 0; }
 
 .chart { font-family: var(--font-body); font-size: 12px; }

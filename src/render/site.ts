@@ -31,6 +31,7 @@ export function prepareSite(store: Store, cfg: Config): Site {
     status: store.status(),
     weeks,
     latest: weeks[weeks.length - 1] ?? null,
+    theme: 'a',
   };
 }
 
@@ -40,7 +41,8 @@ function write(out: string, rel: string, content: string): void {
   writeFileSync(p, content, 'utf8');
 }
 
-export function writeSite(site: Site, out: string, theme: ThemeId): { pages: number } {
+export function writeSite(base: Site, out: string, theme: ThemeId): { pages: number } {
+  const site: Site = { ...base, theme };
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'assets'), { recursive: true });
   write(out, 'assets/style.css', themeCss(theme));

@@ -56,6 +56,9 @@ export type Card = {
   body: string;
   template: string;
   quote: string;
+  // 좁은 자리(시안 c 격자)에 쓰는 짧은 제목과, 목록(시안 b)에 쓰는 핵심 숫자 한 줄
+  shortTitle: string;
+  keyFigure: string;
   importance: number;
   magnitude: number;
   interest: number;
@@ -262,6 +265,36 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
   }
 }
 
+function shortTitleFor(a: Anomaly, cat: string): string {
+  switch (a.kind) {
+    case 'rank':
+      if (a.sub === 'leader') return `${cat} 1위 교체`;
+      if (a.sub === 'new') return `${cat} 새 진입 ${a.entity.name}`;
+      return `${a.entity.name} ${a.previousRank}위에서 ${a.rank}위`;
+    case 'split':
+      return `${cat} 서비스 간 분열`;
+    case 'regional':
+      return `${a.region.name} ${cat} 지역 이변`;
+    case 'citation':
+      return `${cat} 인용 출처 이동`;
+  }
+}
+
+function keyFigureFor(a: Anomaly): string {
+  switch (a.kind) {
+    case 'rank':
+      return `${a.entity.name} 지난주 ${a.previousRank === null ? '순위 없음' : `${a.previousRank}위`}, 이번 주 ${a.rank}위`;
+    case 'split':
+      return `${a.high.name} ${formatPct(a.high.rate ?? 0)}, ${a.low.name} ${formatPct(a.low.rate ?? 0)}(계산값)`;
+    case 'regional':
+      return `${a.top.name} 4주 ${formatInt(a.top.mentions)}회(계산값), ${a.nationalMatch ? `전국 ${a.nationalMatch.rank}위(추정)` : '전국 순위 밖'}`;
+    case 'citation':
+      return a.sub === 'domain' && a.topDomain
+        ? `최다 인용 ${a.topDomain.prev.domain}에서 ${a.topDomain.now.domain}`
+        : `${TYPE_LABEL[a.gain.type]} 비중 ${formatPct(a.gain.prev)}에서 ${formatPct(a.gain.now)}(계산값)`;
+  }
+}
+
 function focusName(a: Anomaly): string | null {
   if (a.kind === 'regional') return a.top.name;
   if (a.kind === 'citation') return null;
@@ -370,6 +403,8 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
       : null,
     answers: result ? answersFor(result, data, focusName(a), cfg.cards.excerptChars) : [],
     focus: focusName(a),
+    shortTitle: shortTitleFor(a, catName),
+    keyFigure: keyFigureFor(a),
     categoryUrl: fillTemplate(cfg.site.categoryPageUrl, { key: a.categoryKey }),
   };
 }

@@ -20,7 +20,7 @@ export const THEMES: Record<ThemeId, { name: string; vars: string; extra: string
 }`,
   },
   b: {
-    name: '신문 지면형',
+    name: '신문 1면형',
     vars: `
   --bg: #ffffff; --ink: #111111; --ink-2: #333333; --muted: #5f5f5f;
   --rule: #c9c9c9; --rule-strong: #111111; --accent: #a61e1b;
@@ -32,15 +32,22 @@ export const THEMES: Record<ThemeId, { name: string; vars: string; extra: string
 .site-head { border-bottom: 3px double var(--rule-strong); }
 .site-title { font-size: 1.3rem; letter-spacing: -0.01em; }
 h1 { font-size: 1.5rem; }
-.card h2 { font-size: 1.25rem; line-height: 1.35; }
-.card { border-top: 1px solid var(--rule-strong); }
+.front .card { border-top: 1px solid var(--rule); padding: 10px 0 12px; }
+.front .lead { border-top: 2px solid var(--rule-strong); padding: 12px 0 18px; }
+.front .lead h2 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 0.35em; }
+.front .lead .body { color: var(--ink); }
+.lead-chart { margin: 8px 0 10px; }
+.lead-chart svg { width: 100%; height: auto; display: block; }
+.front .brief h2 { font-size: 1.02rem; line-height: 1.4; margin: 0 0 0.15em; }
+.front .brief .dek { margin: 0; color: var(--ink-2); font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.front .brief .key { margin: 0.15em 0 0; font-size: 0.88rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.front .brief .src { font-size: 0.78rem; }
 @media (min-width: 900px) {
-  .cards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 40px; }
-  .card:nth-child(2n+3) { border-left: 1px solid var(--rule); padding-left: 20px; margin-left: -20px; }
-  .card:first-child { grid-column: 1 / -1; border-top-width: 2px; display: grid; grid-template-columns: minmax(0, 1fr) 420px; column-gap: 32px; }
-  .card:first-child h2 { font-size: 1.7rem; }
-  .card:first-child .mini { grid-column: 2; grid-row: 1 / span 4; }
-  .card:first-child .mini svg { max-width: 420px; }
+  .front { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 32px; }
+  .front .lead { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 520px; column-gap: 32px; }
+  .front .lead .lead-chart { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
+  .front .lead h2 { font-size: 2rem; }
+  .front .brief:not(:nth-child(3n+2)) { border-left: 1px solid var(--rule); padding-left: 16px; margin-left: -16px; }
 }`,
   },
   c: {
@@ -53,21 +60,18 @@ h1 { font-size: 1.5rem; }
   --font-head: var(--font-body);
   --measure: 1060px;`,
     extra: `
-.card { display: flex; flex-direction: column; }
-.card .mini { order: -1; margin: 0 0 12px; }
-.card .mini svg { max-width: 100%; }
-@media (min-width: 820px) {
-  .card .mini-sm { display: none; }
-  .card .mini-lg { display: block; }
-  .card:not(:first-child) .mini-lg svg { max-width: 440px; }
-}
-.card h2 { font-size: 1.15rem; }
-@media (min-width: 820px) {
-  .cards { display: grid; grid-template-columns: 1fr 1fr; column-gap: 32px; }
-  .card:first-child { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); column-gap: 32px; }
-  .card:first-child .mini { grid-column: 1; grid-row: 1 / span 4; }
-  .card:first-child h2 { font-size: 1.5rem; }
-}
+.shape-legend { font-size: 0.8rem; line-height: 1.5; color: var(--muted); margin: 6px 0 10px; }
+.cards.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.cards.grid .card { border-top: 0; padding: 0; }
+.tile-link { display: block; text-decoration: none; color: var(--ink); }
+.thumb { display: block; border-top: 1px solid var(--rule-strong); padding-top: 6px; }
+.thumb svg { width: 100%; height: auto; display: block; }
+.thumb-svg { font-size: 11px; }
+.tile h2 { font-size: 0.92rem; line-height: 1.35; margin: 6px 0 2px; }
+.tile-link:hover h2 { text-decoration: underline; }
+.tile .src { font-size: 0.74rem; line-height: 1.4; }
+@media (min-width: 720px) { .cards.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; } }
+@media (min-width: 1000px) { .cards.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .detail-figure svg { max-width: 100%; }`,
   },
 };
@@ -130,7 +134,6 @@ h1 { font-size: 1.35rem; margin: 0.5em 0 0.2em; }
 .card .body { margin: 0 0 0.6em; color: var(--ink-2); }
 .card .mini { margin: 8px 0; }
 .card .mini svg { width: 100%; height: auto; max-width: 340px; display: block; }
-.card .mini-lg { display: none; }
 .meta, .src { font-size: 0.85rem; color: var(--muted); margin: 0.2em 0; }
 
 .chart { font-family: var(--font-body); font-size: 12px; }

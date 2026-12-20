@@ -7,7 +7,8 @@ import type { Status } from '../store/store.ts';
 import { esc } from '../util/html.ts';
 import { formatInt, formatPct } from '../util/korean.ts';
 import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
-import { barsSvg, rankLineSvg } from './svg.ts';
+import { barsSvg, rankLineSvg, thumbSvg } from './svg.ts';
+import type { ThemeId } from './theme.ts';
 import { TYPE_HINT, TYPE_LABEL } from '../cards/templates.ts';
 
 export type WeekBuild = {
@@ -24,6 +25,8 @@ export type Site = {
   status: Status | null;
   weeks: WeekBuild[]; // 오래된 주부터
   latest: WeekBuild | null;
+  // 시각 시안. a 보고서형, b 신문 1면형, c 데이터 저널리즘형
+  theme: ThemeId;
 };
 
 const ORIGIN_LABEL: Record<Fact['origin'], string> = {
@@ -136,20 +139,69 @@ function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, na
   return spec.type === 'rankLine' ? rankLineSvg(spec, o) : barsSvg(spec, o);
 }
 
-function cardItem(card: Card, root: string, cfg: Config, lead: boolean): string {
-  const href = `${root}weeks/${card.week}/cards/${card.id}.html`;
-  // 작은 그림과 큰 그림을 함께 넣고, 시안 c의 넓은 화면에서만 큰 그림을 보인다.
-  const mini = card.primary
-    ? `<div class="mini"><div class="mini-sm">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` +
-      `<div class="mini-lg">${chartSvg(card.primary, cfg, `ml-${card.id}`, false, !lead)}</div></div>`
-    : '';
+const cardHref = (card: Card, root: string) => `${root}weeks/${card.week}/cards/${card.id}.html`;
+const srcLine = (card: Card) => `<p class="src">${esc(card.kindLabel)}. 출처: GenRank.com, 측정 주 ${esc(card.week)}</p>`;
+
+// 시안 a: 카드 목록. 제목, 문장, 작은 그래프
+function reportCard(card: Card, root: string, cfg: Config): string {
+  const mini = card.primary ? `<div class="mini">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` : '';
   return `<li class="card" data-kind="${card.kind}">
-<h2><a href="${href}">${esc(card.title)}</a></h2>
+<h2><a href="${cardHref(card, root)}">${esc(card.title)}</a></h2>
 <p class="body">${esc(card.body)}</p>
 ${mini}
-<p class="meta">${esc(card.kindLabel)}, ${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(이 서비스 계산값).</p>
-<p class="src">출처: GenRank.com, 측정 주 ${esc(card.week)}</p>
+<p class="meta">${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(이 서비스 계산값).</p>
+${srcLine(card)}
 </li>`;
+}
+
+// 시안 b: 중요도 1위는 머리기사(큰 제목, 큰 그래프), 나머지는 그래프 없는 촘촘한 기사 목록
+function frontLead(card: Card, root: string, cfg: Config): string {
+  const chart = card.primary
+    ? `<div class="lead-chart"><div class="chart-sm">${chartSvg(card.primary, cfg, `ls-${card.id}`, false, true)}</div><div class="chart-lg">${chartSvg(card.primary, cfg, `ll-${card.id}`, false)}</div></div>`
+    : '';
+  return `<li class="card lead" data-kind="${card.kind}">
+<h2><a href="${cardHref(card, root)}">${esc(card.title)}</a></h2>
+<p class="body">${esc(card.body)}</p>
+${chart}
+<p class="meta">${esc(card.keyFigure)}. ${esc(card.categoryName)}, 중요도 ${card.importance.toFixed(3)}(이 서비스 계산값).</p>
+${srcLine(card)}
+</li>`;
+}
+
+function frontBrief(card: Card, root: string): string {
+  return `<li class="card brief" data-kind="${card.kind}">
+<h2><a href="${cardHref(card, root)}">${esc(card.title)}</a></h2>
+<p class="dek">${esc(card.body)}</p>
+<p class="key">${esc(card.keyFigure)}</p>
+${srcLine(card)}
+</li>`;
+}
+
+// 시안 c: 그래프 썸네일이 먼저 오는 격자. 카드 종류는 그래프 모양으로 구분한다.
+function tileCard(card: Card, root: string, cfg: Config): string {
+  const thumb = card.primary ? thumbSvg(card.kind, card.primary, cfg.detect.methodologyContinuity) : '';
+  return `<li class="card tile" data-kind="${card.kind}">
+<a class="tile-link" href="${cardHref(card, root)}" title="${esc(card.title)}"><span class="thumb">${thumb}</span><h2>${esc(card.shortTitle)}</h2></a>
+${srcLine(card)}
+</li>`;
+}
+
+function cardList(site: Site, wb: WeekBuild, root: string): string {
+  const cfg = site.cfg;
+  if (site.theme === 'b') {
+    return `<ol class="cards front">
+${wb.cards.map((c, i) => (i === 0 ? frontLead(c, root, cfg) : frontBrief(c, root))).join('\n')}
+</ol>`;
+  }
+  if (site.theme === 'c') {
+    return `<p class="shape-legend">그래프 모양으로 종류를 나눴습니다. 꺾은선은 순위 급변, 세로 막대는 AI 서비스 간 분열, 가로 막대는 지역 이변, 기울기 선은 인용 출처 이동입니다.</p>
+<ol class="cards grid">
+${wb.cards.map((c) => tileCard(c, root, cfg)).join('\n')}
+</ol>`;
+  }
+  return `<ol class="cards">
+${wb.cards.map((c) => reportCard(c, root, cfg)).join('\n')}
+</ol>`;
 }
 
 function scopeSentence(wb: WeekBuild): string {
@@ -186,9 +238,7 @@ ${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="fa
       ? `<section class="state"><p>이번 주에는 기준을 넘은 이변이 없습니다. 기준값은 <a href="${o.root}about.html">기준과 한계</a>에 있습니다.</p></section>`
       : `${filters}
 <p class="filter-empty" hidden>이 종류의 카드는 이번 주에 없습니다.</p>
-<ol class="cards">
-${wb.cards.map((c, i) => cardItem(c, o.root, site.cfg, i === 0)).join('\n')}
-</ol>`;
+${cardList(site, wb, o.root)}`;
 
   return layout(site, {
     title: o.isIndex ? title : `${wb.week} 주 리포트`,

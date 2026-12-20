@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { GenRankClient, requestKey } from '../src/api/client.ts';
+import { DailyBudget, type Clock } from '../src/api/limiter.ts';
+import { collect } from '../src/collect/collect.ts';
+import { extendHistory, pickRegionalPairs, runState, selectTargets } from '../src/collect/plan.ts';
+import { config } from '../src/config.ts';
+import { Store, rel, type Stored } from '../src/store/store.ts';
+import type { CategoriesResponse, CategoryHistoryResponse, CategoryRankingsResponse, RegionsResponse, RunsResponse } from '../src/api/types.ts';
+
+const FIX = 'fixtures';
+const WEEK = '2026-12-13';
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap((f) => {
+    const p = join(dir, f);
+    return statSync(p).isDirectory() ? walk(p) : [p];
+  });
+}
+
+// 예시 데이터를 응답으로 돌려주는 가짜 API. 요청한 경로와 인자를 기록한다.
+function fakeApi() {
+  const index = new Map<string, unknown>();
+  for (const f of walk(join(FIX, 'weeks', WEEK))) {
+    if (!f.endsWith('.json') || f.endsWith('manifest.json')) continue;
+    const s = JSON.parse(readFileSync(f, 'utf8')) as Stored<unknown>;
+    if (s.request.path === '/runs') continue;
+    index.set(requestKey(s.request.path, s.request.query), s.body);
+  }
+  const status = JSON.parse(readFileSync(join(FIX, 'status.json'), 'utf8')) as { runs: RunsResponse };
+  index.set(requestKey('/runs', { language: 'ko', weeks: '4' }), status.runs);
+  const calls: string[] = [];
+  const impl = (async (url: string) => {
+    const u = new URL(url);
+    const path = u.pathname.replace('/api/v2', '');
+    const key = requestKey(path, Object.fromEntries(u.searchParams));
+    calls.push(key);
+    const body = index.get(key);
+    if (body === undefined) return new Response(JSON.stringify({ error: `no fixture for ${key}`, code: 'NOT_FOUND' }), { status: 404 });
+    return new Response(JSON.stringify(body), { status: 200, headers: { ETag: `"${calls.length}"` } });
+  }) as unknown as typeof fetch;
+  return { impl, calls };
+}
+
+const clock: Clock = { now: () => Date.parse('2026-12-21T01:00:00Z'), sleep: async () => {} };
+
+function run(store: Store, budget: number, api = fakeApi()) {
+  const client = new GenRankClient({
+    apiKey: 'test',
+    baseUrl: 'https://example.test/api/v2',
+    language: 'ko',
+    perMinute: 18,
+    maxRetries: 1,
+    timeoutMs: 1000,
+    defaultRetryAfterSec: 1,
+    userAgent: 'test',
+    budget: new DailyBudget(budget, null, () => '2026-12-21'),
+    fetchImpl: api.impl,
+    clock,
+  });
+  const lines: string[] = [];
+  return {
+    api,
+    promise: collect({ client, store, cfg: config, now: () => new Date(clock.now()), sleep: async () => {}, say: (l) => lines.push(l) }),
+  };
+}
+
+function tempStore(withPrevWeek: boolean): { store: Store; dir: string } {
+  const dir = mkdtempSync(join(tmpdir(), 'genrank-'));
+  if (withPrevWeek) cpSync(join(FIX, 'weeks', '2026-12-06'), join(dir, 'weeks', '2026-12-06'), { recursive: true });
+  return { store: new Store(dir), dir };
+}
+
+test('측정 완료 주를 찾아 계획대로 받고 수집 기록을 완료로 남긴다', async () => {
+  const { store, dir } = tempStore(false);
+  const { api, promise } = run(store, 2000);
+  const r = await promise;
+  assert.equal(r.state, 'complete');
+  const m = store.manifest(WEEK)!;
+  assert.equal(m.status, 'complete');
+  assert.ok(m.targets.length > 0);
+  assert.ok(m.regionalQuestions.length > 0);
+  assert.ok(Object.keys(m.cardQuestions).length > 0);
+  assert.ok(api.calls.some((k) => k.includes('/history')));
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('지난주 저장분이 있으면 history와 지난주 출처를 다시 부르지 않는다', async () => {
+  const { store, dir } = tempStore(true);
+  const { api, promise } = run(store, 2000);
+  assert.equal((await promise).state, 'complete');
+  assert.equal(api.calls.filter((k) => k.includes('/history')).length, 0);
+  assert.equal(api.calls.filter((k) => k.includes('week=2026-12-06')).length, 0);
+  const h = store.body<CategoryHistoryResponse>(WEEK, rel.history('apps-video-streaming'))!;
+  assert.equal(h.weeks[h.weeks.length - 1].week_start, WEEK);
+  assert.ok(h.weeks.length <= config.collect.historyWeeks);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('하루 예산에 닿으면 일부 완료로 멈추고, 다음 실행은 받은 것을 건너뛰고 잇는다', async () => {
+  const { store, dir } = tempStore(true);
+  const first = run(store, 30);
+  const r1 = await first.promise;
+  assert.equal(r1.state, 'partial');
+  assert.equal(store.manifest(WEEK)?.status, 'partial');
+  const firstKeys = new Set(first.api.calls.filter((k) => !k.startsWith('/runs')));
+
+  const second = run(store, 2000);
+  assert.equal((await second.promise).state, 'complete');
+  const repeated = second.api.calls.filter((k) => !k.startsWith('/runs') && firstKeys.has(k));
+  assert.deepEqual(repeated, []);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('이미 끝난 주는 /runs 한 번만 부르고 멈춘다', async () => {
+  const { store, dir } = tempStore(false);
+  await run(store, 2000).promise;
+  const again = run(store, 2000);
+  assert.equal((await again.promise).state, 'up-to-date');
+  assert.deepEqual(again.api.calls, [requestKey('/runs', { language: 'ko', weeks: '4' })]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test('실행 상태: 완료 주와 그 뒤 진행 중인 주를 구분한다', () => {
+  const status = JSON.parse(readFileSync(join(FIX, 'status.json'), 'utf8')) as { runs: RunsResponse };
+  const s = runState(status.runs);
+  assert.equal(s.completed?.week_start, '2026-12-13');
+  assert.equal(s.inProgress?.week_start, '2026-12-20');
+});
+
+test('세부 대상: 1위가 바뀐 업종을 먼저 넣고 관심도 순으로 채운다', () => {
+  const read = <T>(w: string, r: string) => (JSON.parse(readFileSync(join(FIX, 'weeks', w, r), 'utf8')) as Stored<T>).body;
+  const now = read<CategoriesResponse>(WEEK, rel.categories).categories;
+  const prev = read<CategoriesResponse>('2026-12-06', rel.categories).categories;
+  const plan = selectTargets(now, prev, { ...config.collect, targetCount: 5 });
+  assert.equal(plan.targets.length, 5);
+  assert.ok(plan.leaderChanges.includes('apps-video-streaming'));
+  assert.ok(plan.targets.slice(0, 2).includes('apps-video-streaming'));
+  assert.ok(!plan.targets.includes('apps'), '상위 분류는 세부 대상에서 뺀다');
+});
+
+test('history 잇기: 이번 주 순위를 붙이고 오래된 주를 덜어 낸다', () => {
+  const read = <T>(w: string, r: string) => (JSON.parse(readFileSync(join(FIX, 'weeks', w, r), 'utf8')) as Stored<T>).body;
+  const prev = read<CategoryHistoryResponse>('2026-12-06', rel.history('apps-video-streaming'));
+  const rk = read<CategoryRankingsResponse>(WEEK, rel.rankings('apps-video-streaming'));
+  const h = extendHistory(prev, rk, 26, 10);
+  const official = read<CategoryHistoryResponse>(WEEK, rel.history('apps-video-streaming'));
+  assert.deepEqual(h.weeks, official.weeks);
+  assert.equal(h.points.length, official.points.length);
+});
+
+test('지역 질문 고르기: 업종 수와 질문 수 상한을 지킨다', () => {
+  const regions = (JSON.parse(readFileSync(join(FIX, 'weeks', WEEK, rel.regions), 'utf8')) as Stored<RegionsResponse>).body.regions;
+  const pairs = pickRegionalPairs(regions, ['food-cafe'], { ...config.collect, regionalLeafLimit: 2, regionalQuestionLimit: 4 });
+  assert.equal(pairs.length, 4);
+  assert.equal(pairs[0].leaf, 'food-cafe');
+  assert.ok(new Set(pairs.map((p) => p.leaf)).size <= 2);
+});

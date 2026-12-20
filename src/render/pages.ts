@@ -1,4 +1,4 @@
-import type { Card, ChartSpec, Fact } from '../cards/build.ts';
+import type { AnswerQuote, Card, ChartSpec, Fact } from '../cards/build.ts';
 import type { Run } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { WeekData } from '../data/load.ts';
@@ -52,6 +52,7 @@ function layout(site: Site, o: { title: string; root: string; nav: Nav; week: st
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(o.title === t ? t : `${o.title} | ${t}`)}</title>
 <meta name="description" content="${esc(o.description)}">
+<script>document.documentElement.classList.add('js')</script>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="${o.root}assets/style.css">
 </head>
@@ -286,6 +287,45 @@ function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string 
 <details><summary>그래프 수치 표로 보기</summary>${chartTable(spec)}</details>`;
 }
 
+// 서비스마다 카드 브랜드가 답의 몇 번째로 나왔는지 보이는 한 줄 표. 출처 카드는 처음 인용한 도메인을 보인다.
+function answerOrderTable(card: Card): string {
+  const focus = card.focus;
+  const head = focus ? `${esc(focus)} 언급 순서` : '처음 인용한 도메인';
+  const cell = (a: AnswerQuote): string => {
+    if (a.status === 'empty') return 'AI 답변 없음';
+    if (a.status === 'failed') return '수집 실패';
+    if (!focus) return a.citations[0] ? esc(a.citations[0]) : '인용 없음';
+    return a.focusRank === null ? '나오지 않음' : `${a.focusRank}번째(${a.entityCount}곳 가운데)`;
+  };
+  return `<div class="table-scroll"><table class="order-table">
+<caption>${focus ? '답변 안에서 브랜드가 나온 순서(GenRank 원값)' : '답변이 인용한 첫 도메인(GenRank 원값)'}</caption>
+<thead><tr><th scope="col">서비스</th><th scope="col">${head}</th></tr></thead>
+<tbody>${card.answers.map((a) => `<tr><th scope="row">${esc(a.model)}</th><td>${cell(a)}</td></tr>`).join('')}</tbody>
+</table></div>`;
+}
+
+function markFocus(text: string, focus: string | null): string {
+  const safe = esc(text);
+  if (!focus) return safe;
+  const name = esc(focus);
+  return safe.split(name).join(`<strong>${name}</strong>`);
+}
+
+// 발췌는 처음 두 줄만 보이고 펼치기 버튼으로 연다. 스크립트가 없으면 전부 보인다.
+function answerItem(card: Card, a: AnswerQuote, i: number): string {
+  let body: string;
+  if (a.status === 'empty') body = esc('이 서비스는 이번 주 이 질문에 AI 답변을 보이지 않았습니다.');
+  else if (a.status === 'failed') body = esc('이번 주 이 서비스의 답변 수집이 실패로 기록되었습니다.');
+  else body = markFocus(a.text, card.focus);
+  const id = `ex-${i}`;
+  const toggle =
+    a.status === 'ok'
+      ? `<button type="button" class="expand-btn" aria-expanded="false" aria-controls="${id}" hidden>발췌 펼치기</button>`
+      : '';
+  const cites = a.citations.length ? `<p class="cites">인용 도메인: ${a.citations.map(esc).join(', ')}</p>` : '';
+  return `<li><h3>${esc(a.model)}</h3><p class="excerpt${a.status === 'ok' ? ' clamp' : ''}" id="${id}">${body}</p>${toggle}${cites}</li>`;
+}
+
 export function cardPage(site: Site, card: Card): string {
   const root = '../../../';
   const facts = `<div class="table-scroll"><table>
@@ -301,24 +341,13 @@ export function cardPage(site: Site, card: Card): string {
       ? '<p class="state">이 카드의 근거 그래프를 그릴 자료가 이번 주 수집분에 없습니다.</p>'
       : charts.map((c, i) => figure(c, site.cfg, `f${i}-${card.id}`, card.week)).join('\n');
 
-  const focus = card.focus;
   let answers: string;
   if (!card.question) {
     answers = '<p class="state">이 카테고리의 질문 답변 원문은 이번 주 수집 대상에 들지 않았습니다.</p>';
   } else {
-    const items = card.answers
-      .map((a) => {
-        let text: string;
-        if (a.status === 'empty') text = '이 서비스는 이번 주 이 질문에 AI 답변을 보이지 않았습니다.';
-        else if (a.status === 'failed') text = '이번 주 이 서비스의 답변 수집이 실패로 기록되었습니다.';
-        else text = a.text;
-        const missing = a.status === 'ok' && focus && !a.found ? `<p class="cites">이 답변에는 ${esc(focus)} 이름이 나오지 않습니다.</p>` : '';
-        const cites = a.citations.length ? `<p class="cites">인용 도메인: ${a.citations.map(esc).join(', ')}</p>` : '';
-        return `<li><h3>${esc(a.model)}</h3><p class="excerpt">${esc(text)}</p>${missing}${cites}</li>`;
-      })
-      .join('\n');
     answers = `<p>질문: <strong>${esc(card.question.text)}</strong>${card.question.regional ? ' (지역 질문)' : ''}</p>
-<ul class="answers">${items}</ul>
+${answerOrderTable(card)}
+<ul class="answers">${card.answers.map((a, i) => answerItem(card, a, i)).join('\n')}</ul>
 <p>답변은 짧게 발췌했습니다. 질문 전문과 답변 전체는 <a href="${esc(card.question.url)}" rel="noopener">GenRank.com 원 페이지</a>에서 볼 수 있습니다.</p>`;
   }
 

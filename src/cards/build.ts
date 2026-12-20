@@ -43,7 +43,16 @@ export type BarsSpec = {
 
 export type ChartSpec = RankLineSpec | BarsSpec;
 
-export type AnswerQuote = { model: string; status: string; text: string; found: boolean; citations: string[] };
+export type AnswerQuote = {
+  model: string;
+  status: string;
+  text: string;
+  found: boolean;
+  citations: string[];
+  // 카드 브랜드가 이 답변에서 몇 번째로 나왔는지(GenRank 원값 entities[].rank), 없으면 null
+  focusRank: number | null;
+  entityCount: number;
+};
 
 export type Card = {
   id: string;
@@ -324,6 +333,8 @@ function answersFor(result: QuestionResultsResponse, data: WeekData, name: strin
         text: ex.text,
         found: ex.found,
         citations: [...new Set(r.citations.map((c) => c.domain))].slice(0, 3),
+        focusRank: name ? (r.entities.find((e) => normalizeName(e.name) === normalizeName(name))?.rank ?? null) : null,
+        entityCount: r.entities.length,
       };
     });
 }

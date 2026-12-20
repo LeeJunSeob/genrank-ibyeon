@@ -1,5 +1,17 @@
 // 카드 종류 필터와 인용 문구 복사. 스크립트가 없어도 모든 카드와 문구는 그대로 보인다.
 (function () {
+  Array.prototype.slice.call(document.querySelectorAll('.expand-btn')).forEach(function (btn) {
+    var target = document.getElementById(btn.getAttribute('aria-controls'));
+    if (!target) return;
+    btn.hidden = false;
+    btn.addEventListener('click', function () {
+      var open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      target.classList.toggle('clamp', open);
+      btn.textContent = open ? '발췌 펼치기' : '발췌 접기';
+    });
+  });
+
   var filters = document.querySelector('.filters');
   if (filters) {
     var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));

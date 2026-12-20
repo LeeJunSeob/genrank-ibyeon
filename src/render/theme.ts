@@ -185,6 +185,10 @@ summary { cursor: pointer; color: var(--accent); min-height: 32px; }
 .answers li { border-top: 1px solid var(--rule); padding: 10px 0; }
 .answers h3 { margin: 0 0 4px; font-size: 0.95rem; }
 .answers .excerpt { margin: 0; color: var(--ink-2); }
+.answers .excerpt strong { color: var(--ink); }
+.js .answers .excerpt.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.expand-btn { font: inherit; font-size: 0.85rem; background: none; border: 0; color: var(--accent); padding: 6px 0; min-height: 36px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.order-table { max-width: 520px; }
 .answers .cites { font-size: 0.85rem; color: var(--muted); margin: 4px 0 0; }
 
 .weeks { list-style: none; padding: 0; margin: 0; }

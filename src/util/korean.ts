@@ -11,9 +11,10 @@ const LATIN_BATCHIM = new Set(['l', 'm', 'n', 'r']);
 type Final = { has: boolean; rieul: boolean };
 
 function finalSound(word: string): Final {
-  const trimmed = word.replace(/[\s)\]"'.,%]+$/u, '');
+  const trimmed = word.replace(/[\s)\]"'.,]+$/u, '');
   const ch = trimmed.slice(-1);
-  if (ch === '') return { has: false, rieul: false };
+  // '%'는 '퍼센트'로 읽으므로 받침이 없다.
+  if (ch === '' || ch === '%') return { has: false, rieul: false };
   const code = ch.charCodeAt(0);
   if (code >= 0xac00 && code <= 0xd7a3) {
     const jong = (code - 0xac00) % 28;

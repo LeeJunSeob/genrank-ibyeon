@@ -1,0 +1,403 @@
+import type { Card, ChartSpec, Fact } from '../cards/build.ts';
+import type { Run } from '../api/types.ts';
+import type { Config } from '../config.ts';
+import type { WeekData } from '../data/load.ts';
+import { KIND_LABEL, KIND_ORDER } from '../detect/types.ts';
+import type { Status } from '../store/store.ts';
+import { esc } from '../util/html.ts';
+import { formatInt, formatPct } from '../util/korean.ts';
+import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
+import { barsSvg, rankLineSvg } from './svg.ts';
+import { TYPE_HINT, TYPE_LABEL } from '../cards/templates.ts';
+
+export type WeekBuild = {
+  week: string;
+  data: WeekData;
+  cards: Card[];
+  candidates: number;
+  leaderChanges: string[];
+};
+
+export type Site = {
+  cfg: Config;
+  example: boolean;
+  status: Status | null;
+  weeks: WeekBuild[]; // 오래된 주부터
+  latest: WeekBuild | null;
+};
+
+const ORIGIN_LABEL: Record<Fact['origin'], string> = {
+  genrank: 'GenRank 원값',
+  calc: '이 서비스 계산값',
+  estimate: '이 서비스 계산값(추정)',
+};
+
+type Nav = 'index' | 'archive' | 'about' | 'none';
+
+function layout(site: Site, o: { title: string; root: string; nav: Nav; week: string | null; body: string; description: string }): string {
+  const t = site.cfg.site.title;
+  const navLink = (href: string, label: string, key: Nav) =>
+    `<a href="${o.root}${href}"${o.nav === key ? ' aria-current="page"' : ''}>${label}</a>`;
+  const band = site.example
+    ? `<div class="example-band"><div class="wrap"><p>예시 데이터로 만든 화면입니다. 브랜드 이름, 도메인, 숫자는 모두 가상이며 GenRank.com의 실제 결과가 아닙니다.</p></div></div>`
+    : '';
+  const weekLine = o.week ? `출처: GenRank.com. 측정 주 ${esc(o.week)}.` : '출처: GenRank.com.';
+  return `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(o.title === t ? t : `${o.title} | ${t}`)}</title>
+<meta name="description" content="${esc(o.description)}">
+<link rel="stylesheet" href="${o.root}assets/style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+${band}
+<header class="site-head"><div class="wrap">
+<p class="site-title"><a href="${o.root}index.html">${esc(t)}</a></p>
+<nav class="site-nav" aria-label="주요 화면">${navLink('index.html', '이번 주 리포트', 'index')}${navLink('archive.html', '지난 리포트', 'archive')}${navLink('about.html', '기준과 한계', 'about')}</nav>
+</div></header>
+<main id="main" class="wrap">
+${o.body}
+</main>
+<footer class="site-foot"><div class="wrap">
+<p>${weekLine} ${esc(t)}는 GenRank.com API로 받은 자료로 매주 만듭니다.</p>
+<p>비율, 합계, 중요도, 이름 대조는 이 서비스가 계산한 값이며 GenRank.com의 결과가 아닙니다. AI 추천 빈도는 품질이나 판매 순위가 아니고, GenRank.com은 특정 브랜드를 보증하지 않습니다.</p>
+</div></footer>
+<script src="${o.root}assets/app.js" defer></script>
+</body>
+</html>
+`;
+}
+
+export function latestRun(status: Status | null): Run | null {
+  const runs = (status?.runs.runs ?? []).filter((r) => r.scope === 'national' && (r.language === 'ko' || r.language === null));
+  return runs.sort((a, b) => b.week_start.localeCompare(a.week_start))[0] ?? null;
+}
+
+function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
+  const m = wb.data.manifest;
+  const runOfWeek = (wb.data.runs?.runs ?? site.status?.runs.runs ?? []).find((r) => r.week_start === wb.week && r.scope === 'national');
+  const confirmed = runOfWeek ? runOfWeek.status === 'completed' : true;
+  const lines: string[] = [];
+  lines.push(
+    `<p>측정 주 <strong>${esc(wb.week)}</strong>(${formatWeekLong(wb.week)} 일요일에 시작한 주), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.</p>`,
+  );
+  const collected = m?.finishedAt ?? m?.updatedAt;
+  if (collected) lines.push(`<p>마지막 수집 ${esc(formatKst(collected))}. 화면은 수집한 응답으로 미리 만든 것이라 열 때마다 API를 부르지 않습니다.</p>`);
+
+  if (isIndex) {
+    const run = latestRun(site.status);
+    if (run && run.week_start > wb.week && run.status !== 'completed') {
+      const progress = run.questions_total > 0 ? `(질문 ${formatInt(run.questions_completed)}/${formatInt(run.questions_total)} 완료)` : '';
+      lines.push(
+        run.status === 'running'
+          ? `<p class="notice">${esc(run.week_start)} 주 측정이 진행 중입니다${progress}. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`
+          : `<p class="notice">${esc(run.week_start)} 주 측정이 실패로 기록되었습니다. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`,
+      );
+    }
+    if (site.status?.runsStale) {
+      lines.push(`<p class="notice">측정 상태를 확인할 때 GenRank가 이전 응답을 보냈습니다(${esc(formatKst(site.status.runsStale))} 계산). 다음 확인에서 다시 판정합니다.</p>`);
+    }
+  } else if (site.latest && site.latest.week !== wb.week) {
+    lines.push(`<p class="notice">지난 리포트입니다. 최신 리포트는 <a href="../../index.html">첫 화면</a>에 있습니다.</p>`);
+  }
+  if (m?.status === 'partial' || m?.status === 'collecting') {
+    const done = m.targets.filter((k) => wb.data.category(k).rankings !== null).length;
+    lines.push(
+      `<p class="notice">이번 주 수집이 일부만 끝났습니다(세부 대상 ${done}/${m.targets.length}개 카테고리). 남은 카테고리는 다음 실행에서 이어 받고, 그때 카드가 늘어날 수 있습니다.</p>`,
+    );
+  }
+  if (wb.data.stale.length > 0) {
+    lines.push(
+      `<p class="notice">GenRank가 제때 답하지 못해 이전 계산값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
+    );
+  }
+  return `<section class="status" aria-label="측정 주와 갱신 상태">${lines.join('\n')}</section>`;
+}
+
+function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean): string {
+  const o = { compact, continuity: cfg.detect.methodologyContinuity, id };
+  return spec.type === 'rankLine' ? rankLineSvg(spec, o) : barsSvg(spec, o);
+}
+
+function cardItem(card: Card, root: string, cfg: Config): string {
+  const href = `${root}weeks/${card.week}/cards/${card.id}.html`;
+  const mini = card.primary ? `<div class="mini">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` : '';
+  return `<li class="card" data-kind="${card.kind}">
+<h2><a href="${href}">${esc(card.title)}</a></h2>
+<p class="body">${esc(card.body)}</p>
+${mini}
+<p class="meta">${esc(card.kindLabel)}, ${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(이 서비스 계산값).</p>
+<p class="src">출처: GenRank.com, 측정 주 ${esc(card.week)}</p>
+</li>`;
+}
+
+function scopeSentence(site: Site, wb: WeekBuild): string {
+  const total = wb.data.categories?.total ?? wb.data.byKey.size;
+  const targets = wb.data.manifest?.targets.length ?? wb.data.byKey.size;
+  return (
+    `이 화면은 AI 추천 동향을 기사와 뉴스레터로 다루는 기자와 마케터가 이번 주 기삿거리를 찾도록 만들었습니다. ` +
+    `${formatInt(total)}개 카테고리 전체의 1위를 매주 지난주와 대조하고, 변화 후보와 관심 상위 ${formatInt(targets)}개 카테고리는 순위 추이, AI 서비스별 언급, 인용 출처, 지역 질문까지 봅니다.` +
+    (wb.data.prevCategories ? ` 이번 주 1위가 바뀐 카테고리는 ${wb.leaderChanges.length}곳입니다.` : '') +
+    ` 기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다.`
+  ).replace(/\s+/g, ' ');
+}
+
+export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; isIndex: boolean }): string {
+  const title = site.cfg.site.title;
+  if (!wb) {
+    const run = latestRun(site.status);
+    const runLine = run
+      ? `<p>GenRank 측정 상태: ${esc(run.week_start)} 주 ${run.status === 'running' ? '측정 진행 중' : run.status === 'completed' ? '측정 완료, 수집 대기' : '측정 실패'}.</p>`
+      : '';
+    return layout(site, {
+      title,
+      root: o.root,
+      nav: 'index',
+      week: null,
+      description: 'GenRank.com 주간 지수에서 AI 추천이 크게 움직인 곳을 골라 근거와 함께 보여 줍니다.',
+      body: `<h1>이번 주 AI 추천 이변</h1>
+<section class="state" aria-live="polite"><p>아직 확정된 측정 주의 자료가 없습니다. 첫 수집이 끝나면 이 화면에 카드가 나타납니다.</p>${runLine}</section>`,
+    });
+  }
+
+  const counts = new Map(KIND_ORDER.map((k) => [k, wb.cards.filter((c) => c.kind === k).length]));
+  const filters = `<div class="filters" role="group" aria-label="카드 종류" hidden>
+<button type="button" data-kind="all" aria-pressed="true">전체 ${wb.cards.length}</button>
+${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="false">${KIND_LABEL[k]} ${counts.get(k)}</button>`).join('\n')}
+</div>`;
+  const list =
+    wb.cards.length === 0
+      ? `<section class="state"><p>이번 주에는 기준을 넘은 이변이 없습니다. 기준값은 <a href="${o.root}about.html">기준과 한계</a>에 있습니다.</p></section>`
+      : `${filters}
+<p class="filter-empty" hidden>이 종류의 카드는 이번 주에 없습니다.</p>
+<ol class="cards">
+${wb.cards.map((c) => cardItem(c, o.root, site.cfg)).join('\n')}
+</ol>`;
+
+  return layout(site, {
+    title: o.isIndex ? title : `${wb.week} 주 리포트`,
+    root: o.root,
+    nav: o.isIndex ? 'index' : 'archive',
+    week: wb.week,
+    description: `측정 주 ${wb.week}의 AI 추천 이변 ${wb.cards.length}건. 출처: GenRank.com`,
+    body: `<h1>${o.isIndex ? '이번 주 AI 추천 이변' : `${esc(wb.week)} 주 AI 추천 이변`}</h1>
+${statusBlock(site, wb, o.isIndex)}
+<p class="intro">${esc(scopeSentence(site, wb))}</p>
+${list}`,
+  });
+}
+
+function chartTable(spec: ChartSpec): string {
+  if (spec.type === 'rankLine') {
+    const n = spec.weeks.length;
+    const from = Math.max(0, n - 8);
+    const weeks = spec.weeks.slice(from);
+    return `<div class="table-scroll"><table><caption>최근 ${weeks.length}주 순위(GenRank 원값, 빈칸은 상위 ${spec.maxRank}위 밖)</caption>
+<thead><tr><th scope="col">브랜드</th>${weeks.map((w) => `<th scope="col">${formatWeekShort(w)}</th>`).join('')}</tr></thead>
+<tbody>${spec.series
+      .map((s) => `<tr><th scope="row">${esc(s.name)}</th>${s.ranks.slice(from).map((r) => `<td class="num">${r ?? ''}</td>`).join('')}</tr>`)
+      .join('')}</tbody></table></div>`;
+  }
+  const hasPrev = spec.rows.some((r) => r.prev !== null);
+  const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : formatInt(v));
+  return `<div class="table-scroll"><table><caption>${esc(spec.title)}</caption>
+<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(계산값)' : '합계(계산값)'}</th>${hasPrev ? '<th scope="col">지난주(계산값)</th>' : ''}<th scope="col">비고</th></tr></thead>
+<tbody>${spec.rows
+    .map(
+      (r) =>
+        `<tr><th scope="row">${esc(r.label)}</th><td class="num">${fmt(r.value)}</td>${hasPrev ? `<td class="num">${r.prev === null ? '' : fmt(r.prev)}</td>` : ''}<td>${esc(r.note)}</td></tr>`,
+    )
+    .join('')}</tbody></table></div>`;
+}
+
+function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string {
+  return `<figure class="detail-figure">
+<h3>${esc(spec.title)}</h3>
+${chartSvg(spec, cfg, id, false)}
+<figcaption>${esc(spec.caption)} 출처: GenRank.com, 측정 주 ${esc(week)}.</figcaption>
+</figure>
+<details><summary>그래프 수치 표로 보기</summary>${chartTable(spec)}</details>`;
+}
+
+export function cardPage(site: Site, card: Card): string {
+  const root = '../../../';
+  const facts = `<div class="table-scroll"><table>
+<caption>GenRank 원값과 이 서비스 계산값을 구분해 적었습니다.</caption>
+<thead><tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">구분</th></tr></thead>
+<tbody>${card.facts
+    .map((f) => `<tr><th scope="row">${esc(f.label)}</th><td>${esc(f.value)}</td><td class="origin origin-${f.origin}">${ORIGIN_LABEL[f.origin]}</td></tr>`)
+    .join('\n')}</tbody></table></div>`;
+
+  const charts = [card.primary, ...card.related].filter((c): c is ChartSpec => c !== null);
+  const chartHtml =
+    charts.length === 0
+      ? '<p class="state">이 카드의 근거 그래프를 그릴 자료가 이번 주 수집분에 없습니다.</p>'
+      : charts.map((c, i) => figure(c, site.cfg, `f${i}-${card.id}`, card.week)).join('\n');
+
+  const focus = card.focus;
+  let answers: string;
+  if (!card.question) {
+    answers = '<p class="state">이 카테고리의 질문 답변 원문은 이번 주 수집 대상에 들지 않았습니다.</p>';
+  } else {
+    const items = card.answers
+      .map((a) => {
+        let text: string;
+        if (a.status === 'empty') text = '이 서비스는 이번 주 이 질문에 AI 답변을 보이지 않았습니다.';
+        else if (a.status === 'failed') text = '이번 주 이 서비스의 답변 수집이 실패로 기록되었습니다.';
+        else text = a.text;
+        const missing = a.status === 'ok' && focus && !a.found ? `<p class="cites">이 답변에는 ${esc(focus)} 이름이 나오지 않습니다.</p>` : '';
+        const cites = a.citations.length ? `<p class="cites">인용 도메인: ${a.citations.map(esc).join(', ')}</p>` : '';
+        return `<li><h3>${esc(a.model)}</h3><p class="excerpt">${esc(text)}</p>${missing}${cites}</li>`;
+      })
+      .join('\n');
+    answers = `<p>질문: <strong>${esc(card.question.text)}</strong>${card.question.regional ? ' (지역 질문)' : ''}</p>
+<ul class="answers">${items}</ul>
+<p>답변은 짧게 발췌했습니다. 질문 전문과 답변 전체는 <a href="${esc(card.question.url)}" rel="noopener">GenRank.com 원 페이지</a>에서 볼 수 있습니다.</p>`;
+  }
+
+  const quoteId = `quote-${card.id}`;
+  return layout(site, {
+    title: card.title,
+    root,
+    nav: 'none',
+    week: card.week,
+    description: `${card.body} 출처: GenRank.com`,
+    body: `<p class="crumb"><a href="${root}weeks/${card.week}/index.html">${esc(card.week)} 주 리포트로 돌아가기</a></p>
+<p class="kind-line">${esc(card.kindLabel)}, ${esc(card.categoryName)}, 측정 주 ${esc(card.week)}</p>
+<h1>${esc(card.title)}</h1>
+<p class="lead">${esc(card.body)}</p>
+<section class="quote" aria-label="인용 문구">
+<p id="${quoteId}">${esc(card.quote)}</p>
+<button type="button" class="copy-btn" data-target="${quoteId}" data-status="${quoteId}-s" hidden>인용 문구 복사</button><span class="copy-status" id="${quoteId}-s" aria-live="polite"></span>
+</section>
+<h2>근거 숫자</h2>
+${facts}
+<h2>근거 그래프</h2>
+${chartHtml}
+<h2>AI 서비스별 답변 발췌</h2>
+${answers}
+<h2>더 보기</h2>
+<p><a href="${esc(card.categoryUrl)}" rel="noopener">GenRank.com의 ${esc(card.categoryName)} 순위 페이지</a>, <a href="${root}about.html">이 카드를 고른 기준</a></p>
+<p class="src">출처: GenRank.com, 측정 주 ${esc(card.week)}</p>`,
+  });
+}
+
+export function archivePage(site: Site): string {
+  const weeks = [...site.weeks].reverse();
+  const body =
+    weeks.length === 0
+      ? '<section class="state"><p>아직 만든 리포트가 없습니다.</p></section>'
+      : `<ol class="weeks">${weeks
+          .map((wb) => {
+            const counts = KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${wb.cards.filter((c) => c.kind === k).length}`).join(', ');
+            const latest = site.latest?.week === wb.week ? ' (최신)' : '';
+            const partial = wb.data.manifest?.status === 'partial' ? ' 수집이 일부만 끝난 주입니다.' : '';
+            return `<li><h2><a href="weeks/${wb.week}/index.html">${esc(wb.week)} 주 리포트${latest}</a></h2>
+<p class="meta">카드 ${wb.cards.length}장. ${counts}.${partial}</p>
+${wb.cards.length ? `<ul>${wb.cards.slice(0, 3).map((c) => `<li><a href="weeks/${wb.week}/cards/${c.id}.html">${esc(c.title)}</a></li>`).join('')}</ul>` : '<p>기준을 넘은 이변이 없었던 주입니다.</p>'}
+</li>`;
+          })
+          .join('\n')}</ol>`;
+  return layout(site, {
+    title: '지난 리포트',
+    root: '',
+    nav: 'archive',
+    week: site.latest?.week ?? null,
+    description: '주별 AI 추천 이변 리포트 목록. 출처: GenRank.com',
+    body: `<h1>지난 리포트</h1>
+<p class="intro">측정 주마다 만든 리포트입니다. 각 리포트의 숫자는 그 주 GenRank.com 응답 기준이며 이후 정정은 반영하지 않습니다.</p>
+${body}`,
+  });
+}
+
+export function aboutPage(site: Site): string {
+  const c = site.cfg;
+  const d = c.detect;
+  const wb = site.latest;
+  const total = wb?.data.categories?.total ?? 0;
+  const targets = wb?.data.manifest?.targets.length ?? 0;
+  const pct = (v: number) => `${Math.round(v * 100)}%`;
+  const typeRows = Object.keys(TYPE_LABEL)
+    .map((t) => `<tr><th scope="row">${TYPE_LABEL[t]}</th><td>${esc(t)}</td><td>${TYPE_HINT[t]}</td></tr>`)
+    .join('');
+  return layout(site, {
+    title: '기준과 한계',
+    root: '',
+    nav: 'about',
+    week: wb?.week ?? null,
+    description: '이변을 고르는 기준, 계산값 구분, 데이터 한계. 출처: GenRank.com',
+    body: `<h1>기준과 한계</h1>
+<div class="prose">
+<p class="intro">이 화면은 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자를 이 서비스가 계산했는지, 무엇을 알 수 없는지를 적습니다.</p>
+
+<h2>수집 범위</h2>
+<p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답에 나온 브랜드를 세어 카테고리별 순위를 냅니다. 이 서비스는 한 주의 측정이 완료(<code>/runs</code>의 completed)된 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
+<ul>
+<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 <code>/categories</code> 응답으로 받아 지난주 저장분과 대조합니다.</li>
+<li>1위가 바뀐 카테고리와 질문 수가 많은 카테고리를 합쳐 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고르고 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
+<li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 업종, ${c.collect.regionalQuestionLimit}개 질문을 받습니다.</li>
+<li>세부 대상에 들지 않은 카테고리는 1위 대조만 하므로 그 밖의 변화는 카드에 나오지 않습니다.</li>
+</ul>
+
+<h2>이변을 고르는 기준</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">종류</th><th scope="col">기준(예시 초기값, 조정 가능)</th><th scope="col">쓰는 자료</th></tr></thead>
+<tbody>
+<tr><th scope="row">${KIND_LABEL.rank}</th><td>1위가 바뀐 경우, 상위 ${d.rank.topN}위 안에서 ${d.rank.bigMoveMin}계단 이상 움직인 경우, 지난주 순위가 없던 브랜드가 ${d.rank.newEntryMaxRank}위 안에 든 경우. 방법론 메이저 버전이 바뀐 주는 지난주와 비교하지 않으며, 4.x부터 7.x까지는 이어진 것으로 봅니다(API 문서 2.9.4).</td><td>순위표, 순위 추이</td></tr>
+<tr><th scope="row">${KIND_LABEL.split}</th><td>상위 ${d.split.topN}위 브랜드의 서비스별 언급 비율 차이가 ${Math.round(d.split.minGap * 100)}%p 이상인 경우, 또는 한 서비스에서 ${pct(d.split.onlyHighMin)} 이상이고 나머지 서비스에서는 모두 ${pct(d.split.onlyLowMax)} 이하인 경우. 답변이 ${d.split.minTrials}건 미만인 서비스는 비율을 계산하지 않습니다.</td><td>AI 서비스별 언급 수(최근 4주)</td></tr>
+<tr><th scope="row">${KIND_LABEL.regional}</th><td>지역 질문에서 4주 언급 수 합이 가장 많은 지역 브랜드가, 이름이 같은 전국 브랜드 기준으로 전국 ${d.regional.minNationalRank}위 이하이거나 전국 순위표에 없는 경우. 같은 업종 지역 질문이 ${d.regional.minRegionsForPeerCompare}곳 이상이면 다른 지역들과 최다 언급이 다른 곳도 고릅니다. 4주 언급 합이 ${d.regional.minMentions}회 미만이면 보지 않습니다.</td><td>지역 목록, 지역 질문 결과, 전국 순위표</td></tr>
+<tr><th scope="row">${KIND_LABEL.citation}</th><td>출처 유형 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직인 경우, 가장 많이 인용된 도메인이 바뀐 경우. 답변이 ${d.citation.minAnswers}건 미만이면 보지 않습니다.</td><td>이번 주와 지난주 인용 출처</td></tr>
+</tbody></table></div>
+
+<h2>중요도와 카드 순서</h2>
+<p>중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이</p>
+<ul>
+<li>변동 크기: 1위 교체는 ${c.score.leaderChangeBase}에 직전 1위가 연속으로 지킨 주마다 ${c.score.leaderTenureStep}를 더하고(최대 ${c.score.leaderTenureCap}주), 순위 변동은 움직인 계단 수를 ${c.score.moveDivisor}로 나눕니다. 분열은 비율 차이, 지역 이변은 전국 순위 차이, 출처 이동은 비중 변화(%p)를 ${c.score.citationShiftDivisor}로 나눈 값입니다.</li>
+<li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)를 로그로 눌러 ${c.score.interestFloor}에서 1 사이로 맞춘 값입니다.</li>
+<li>순위 높이: 1을 해당 브랜드 순위의 제곱근으로 나눈 값입니다. 특정 브랜드가 없는 카드는 ${c.score.rankHeightFallback}을 씁니다.</li>
+<li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 종류마다 중요도가 가장 높은 카드 한 장을 먼저 넣고 나머지를 중요도 순으로 채우며, 한 카테고리에서 ${c.cards.maxPerCategory}장을 넘기지 않습니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
+</ul>
+
+<h2>GenRank 원값과 이 서비스 계산값</h2>
+<ul>
+<li>GenRank 원값: 순위, 지난주 순위, GenRank 점수, 언급 수, 답변 수, 인용한 답변 수, 질문 수, 답변 원문. API 응답의 숫자를 바꾸지 않고 그대로 적습니다.</li>
+<li>이 서비스 계산값: 서비스별 언급 비율(언급 수 / 답변 수), 출처 유형 비중, 지역 질문의 4주 언급 합계, 연속 1위 기간, 중요도. GenRank API는 개수만 제공하고 비율을 제공하지 않으므로 화면의 비율은 모두 이 서비스가 계산한 값입니다.</li>
+<li>추정: 지역 브랜드와 전국 브랜드는 GenRank에서 서로 다른 개체입니다. 둘을 같은 브랜드로 묶는 것은 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 브랜드 이름과 대조한 결과이며 틀릴 수 있습니다.</li>
+<li>카드 문장은 언어 모델로 만들지 않고 종류별 문장 틀에 API 숫자를 넣어 만듭니다. 그래서 화면 숫자는 같은 주 API 응답과 같습니다.</li>
+</ul>
+
+<h2>읽을 때 주의할 점</h2>
+<ul>
+<li>AI 추천 빈도는 품질이나 판매 순위가 아닙니다. AI 서비스가 답변에서 어떤 브랜드를 얼마나 자주 언급했는지를 센 값입니다.</li>
+<li>GenRank.com은 특정 브랜드를 보증하지 않으며, 이 서비스의 카드도 특정 브랜드를 추천하지 않습니다.</li>
+<li>카드는 상위 일부 변화만 골라 보여 줍니다. 카테고리 전체 순위는 GenRank.com에서 확인할 수 있습니다.</li>
+</ul>
+
+<h2>데이터 한계</h2>
+<ul>
+<li>AI 서비스별 언급 수는 최근 4주를 합친 값이라 한 주의 변화가 늦게 드러날 수 있습니다.</li>
+<li>순위표, 순위 추이, 서비스별 언급 수는 전국 기준만 있습니다. 지역은 질문 단위로만 볼 수 있습니다.</li>
+<li>순위 추이는 각 주 상위 ${c.collect.historyTop}위까지만 받으므로 그 밖으로 나간 주는 그래프에서 비워 둡니다.</li>
+<li>2026-10-18 이전 주는 인용 출처의 서비스별 집계가 없어 출처 이동을 비교하지 않습니다.</li>
+<li>지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻입니다(API 문서 previous_rank).</li>
+<li>GenRank가 제때 답하지 못해 이전 계산값을 보낸 응답(X-GenRank-Stale)은 화면 위쪽에 따로 알립니다.</li>
+<li>하루 호출 한도 때문에 한 주의 수집이 하루에 끝나지 않을 수 있습니다. 이때는 받은 만큼으로 화면을 만들고 남은 카테고리를 다음 실행에 이어 받습니다.</li>
+</ul>
+
+<h2>출처 유형</h2>
+<div class="table-scroll"><table>
+<thead><tr><th scope="col">화면 표기</th><th scope="col">API 값</th><th scope="col">예</th></tr></thead>
+<tbody>${typeRows}</tbody></table></div>
+
+<h2>출처와 이용 조건</h2>
+<ul>
+<li>모든 숫자와 답변 원문의 출처는 GenRank.com입니다. 데이터 화면과 카드마다 "출처: GenRank.com"과 측정 주를 적습니다.</li>
+<li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 뗀 값을 GenRank.com의 결과처럼 보이지 않도록 계산값을 구분해 적고, 답변 원문은 짧게 발췌한 뒤 원 페이지로 잇습니다.</li>
+<li>GenRank.com의 측정 방법은 <a href="${esc(c.site.methodologyUrl)}" rel="noopener">방법론 페이지</a>에 있습니다.</li>
+</ul>
+</div>`,
+  });
+}

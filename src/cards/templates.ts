@@ -122,7 +122,7 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
       title: `${a.region.name} ${cat} 질문 최다 언급, 전국 순위 밖의 ${a.top.name}`,
       body:
         `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었으나, ` +
-        `이름이 같은 브랜드는 전국 ${cat} 순위표에 없다` +
+        `지역명을 뗀 이름으로 대조하면 같은 브랜드가 전국 ${cat} 순위표에 없다` +
         (a.nationalLeader ? `(전국 1위는 ${a.nationalLeader.name}).` : '.'),
     }),
   },
@@ -130,10 +130,11 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
     id: 'regional-national',
     when: (a) => a.sub === 'national' && a.nationalMatch !== null,
     make: (a, cat) => ({
-      title: `전국 ${a.nationalMatch!.rank}위 ${a.nationalMatch!.name}, ${a.region.name} ${cat} 질문에서는 최다 언급`,
+      title: `전국 ${a.nationalMatch!.rank}위와 같은 이름의 ${a.top.name}, ${a.region.name} ${cat} 질문에서 최다 언급`,
       body:
         `${a.region.name} ${cat} 질문의 최근 4주 답변에서 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많이 언급되었고, ` +
-        `이름이 같은 전국 브랜드 ${josa(a.nationalMatch!.name, '은/는')} 전국 순위 ${a.nationalMatch!.rank}위다(이름 대조에 따른 추정).`,
+        `지역명을 뗀 이름이 전국 ${a.nationalMatch!.rank}위 ${josa(a.nationalMatch!.name, '과/와')} 같아 이름으로 같은 브랜드로 보았다` +
+        `(추정, GenRank에서는 지역 브랜드와 전국 브랜드가 서로 다른 개체다).`,
     }),
   },
   {
@@ -143,7 +144,7 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
       title: `${a.region.name} ${cat} 질문, 다른 지역과 다른 최다 언급`,
       body:
         `${cat} 지역 질문 ${a.peer?.of ?? 0}곳 가운데 ${a.peer?.regions ?? 0}곳에서는 ${josa(a.peer?.name ?? '', '이/가')} 가장 많이 언급되었으나 ` +
-        `${a.region.name}에서는 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많았다(이름 대조에 따른 추정).`,
+        `${a.region.name}에서는 ${josa(a.top.name, '이/가')} ${formatInt(a.top.mentions)}회로 가장 많았다(지역명을 뗀 이름으로 같은 브랜드로 본 추정).`,
     }),
   },
 ];

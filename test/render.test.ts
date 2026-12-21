@@ -206,3 +206,10 @@ test('AI 서비스 표기: 표기표에 있으면 서비스 이름, 없으면 AP
   assert.ok(!/Naver AI|Google AI Overviews|GPT-6/.test(card.title + card.body));
   assert.ok(cardPage(site, card).includes('네이버 AI 브리핑(Naver AI Briefing)'));
 });
+
+test('지역 이변 카드는 이름 대조로 같은 브랜드로 본 것이 추정임을 본문에 밝힌다', () => {
+  const card = site.latest!.cards.find((c) => c.template === 'regional-national')!;
+  assert.ok(card.body.includes('이름으로 같은 브랜드로 보았다(추정'));
+  assert.ok(card.title.includes('같은 이름의'));
+  for (const c of site.latest!.cards.filter((x) => x.kind === 'regional')) assert.ok(/추정|대조/.test(c.body), c.body);
+});

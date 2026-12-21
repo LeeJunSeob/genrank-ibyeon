@@ -129,6 +129,8 @@ test('조사는 받침에 맞춰 고른다', () => {
   assert.equal(josa('포털', '으로/로'), '포털로');
   assert.equal(josa('49.0%', '으로/로'), '49.0%로');
   assert.equal(josa('ChatGPT', '과/와'), 'ChatGPT와');
+  assert.equal(josa('onganglawyer.co.kr', '으로/로'), 'onganglawyer.co.kr로');
+  assert.equal(josa('blog.naver.com', '으로/로'), 'blog.naver.com으로');
 });
 
 test('답변 발췌는 브랜드 이름 둘레만 짧게 떼어 낸다', () => {

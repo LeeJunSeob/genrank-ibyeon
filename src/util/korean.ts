@@ -10,8 +10,19 @@ const LATIN_BATCHIM = new Set(['l', 'm', 'n', 'r']);
 
 type Final = { has: boolean; rieul: boolean };
 
+// 도메인 끝말은 읽는 소리로 받침을 정한다. com(컴), net(넷)은 받침, kr(케이알)은 ㄹ 받침, org(오알지)와 io(아이오)는 받침 없음
+const TLD_SOUND: Record<string, Final> = {
+  com: { has: true, rieul: false },
+  net: { has: true, rieul: false },
+  kr: { has: true, rieul: true },
+  org: { has: false, rieul: false },
+  io: { has: false, rieul: false },
+};
+
 function finalSound(word: string): Final {
   const trimmed = word.replace(/[\s)\]"'.,]+$/u, '');
+  const tld = /\.([a-z]+)$/i.exec(trimmed)?.[1]?.toLowerCase();
+  if (tld && tld in TLD_SOUND) return TLD_SOUND[tld];
   const ch = trimmed.slice(-1);
   // '%'는 '퍼센트'로 읽으므로 받침이 없다.
   if (ch === '' || ch === '%') return { has: false, rieul: false };

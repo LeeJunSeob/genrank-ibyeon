@@ -41,7 +41,7 @@ export type SurfaceRate = {
   name: string;
   mentions: number;
   trials: number;
-  // mentions / trials, 이 서비스 계산값. 시도 수가 기준보다 적으면 null
+  // mentions / trials, 자체 계산값. 시도 수가 기준보다 적으면 null
   rate: number | null;
 };
 
@@ -66,7 +66,7 @@ export type RegionalAnomaly = {
   week: Week;
   region: { id: string; slug: string; name: string };
   questionSlug: string;
-  // 지역 질문에서 4주 언급 합이 가장 많은 지역 브랜드(이 서비스 집계)
+  // 지역 질문에서 4주 언급 합이 가장 많은 지역 브랜드(자체 계산값)
   top: EntityRef & { mentions: number };
   // 이름 대조로 찾은 전국 브랜드(추정). 없으면 전국 순위 밖
   nationalMatch: (EntityRef & { rank: number }) | null;

@@ -28,8 +28,8 @@ export type Site = {
 
 const ORIGIN_LABEL: Record<Fact['origin'], string> = {
   genrank: 'GenRank 원값',
-  calc: '이 서비스 계산값',
-  estimate: '이 서비스 계산값(추정)',
+  calc: '자체 계산값',
+  estimate: '자체 계산값(추정)',
 };
 
 type Nav = 'index' | 'archive' | 'about' | 'none';
@@ -65,7 +65,7 @@ ${o.body}
 </main>
 <footer class="site-foot"><div class="wrap">
 <p>${weekLine} ${esc(t)}는 GenRank.com API로 받은 자료로 매주 만듭니다.</p>
-<p>비율, 합계, 중요도, 이름 대조는 이 서비스가 계산한 값이며 GenRank.com의 결과가 아닙니다. AI 추천 빈도는 품질이나 판매 순위가 아니고, GenRank.com은 특정 브랜드를 보증하지 않습니다.</p>
+<p>비율, 합계, 중요도, 이름 대조는 자체 계산값이며 GenRank.com의 결과가 아닙니다. AI 추천 빈도는 품질이나 판매 순위가 아니고, GenRank.com은 특정 브랜드를 보증하지 않습니다.</p>
 </div></footer>
 <script src="${o.root}assets/app.js" defer></script>
 </body>
@@ -123,7 +123,7 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   if (wb.data.stale.length > 0) {
     flags.push(`지연 응답 ${wb.data.stale.length}건`);
     lines.push(
-      `<p>GenRank가 제때 답하지 못해 이전 계산값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
+      `<p>GenRank가 제때 답하지 못해 이전에 계산해 둔 값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
     );
   }
   const summary =
@@ -147,7 +147,7 @@ function reportCard(card: Card, root: string, cfg: Config): string {
 <h2><a href="${cardHref(card, root)}">${esc(card.title)}</a></h2>
 <p class="body">${esc(card.body)}</p>
 ${mini}
-<p class="meta">${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(이 서비스 계산값).</p>
+<p class="meta">${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(자체 계산값).</p>
 ${srcLine(card)}
 </li>`;
 }
@@ -217,7 +217,7 @@ function chartTable(spec: ChartSpec): string {
   const hasPrev = spec.rows.some((r) => r.prev !== null);
   const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : formatInt(v));
   return `<div class="table-scroll"><table><caption>${esc(spec.title)}</caption>
-<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(계산값)' : '합계(계산값)'}</th>${hasPrev ? '<th scope="col">지난주(계산값)</th>' : ''}<th scope="col">비고</th></tr></thead>
+<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(자체 계산값)' : '합계(자체 계산값)'}</th>${hasPrev ? '<th scope="col">지난주(자체 계산값)</th>' : ''}<th scope="col">비고</th></tr></thead>
 <tbody>${spec.rows
     .map(
       (r) =>
@@ -278,7 +278,7 @@ function answerItem(card: Card, a: AnswerQuote, i: number): string {
 export function cardPage(site: Site, card: Card): string {
   const root = '../../../';
   const facts = `<div class="table-scroll"><table>
-<caption>GenRank 원값과 이 서비스 계산값을 구분해 적었습니다.</caption>
+<caption>GenRank 원값과 자체 계산값을 구분해 적었습니다.</caption>
 <thead><tr><th scope="col">항목</th><th scope="col">값</th><th scope="col">구분</th></tr></thead>
 <tbody>${card.facts
     .map((f) => `<tr><th scope="row">${esc(f.label)}</th><td>${esc(f.value)}</td><td class="origin origin-${f.origin}">${ORIGIN_LABEL[f.origin]}</td></tr>`)
@@ -297,7 +297,7 @@ export function cardPage(site: Site, card: Card): string {
     answers = `<p>질문: <strong>${esc(card.question.text)}</strong>${card.question.regional ? ' (지역 질문)' : ''}</p>
 ${answerOrderTable(card)}
 <ul class="answers">${card.answers.map((a, i) => answerItem(card, a, i)).join('\n')}</ul>
-<p>답변은 짧게 발췌했습니다. 질문 전문과 답변 전체는 <a href="${esc(card.question.url)}" rel="noopener">GenRank.com 원 페이지</a>에서 볼 수 있습니다.</p>`;
+<p>답변은 짧게 발췌했습니다. 질문과 답변 전체는 <a href="${esc(card.categoryUrl)}" rel="noopener">GenRank.com의 ${esc(card.categoryName)} 페이지</a>에서 볼 수 있습니다.</p>`;
   }
 
   const quoteId = `quote-${card.id}`;
@@ -371,10 +371,10 @@ export function aboutPage(site: Site): string {
     root: '',
     nav: 'about',
     week: wb?.week ?? null,
-    description: '이변을 고르는 기준, 계산값 구분, 데이터 한계. 출처: GenRank.com',
+    description: '이변을 고르는 기준, 자체 계산값 구분, 데이터 한계. 출처: GenRank.com',
     body: `<h1>기준과 한계</h1>
 <div class="prose">
-<p class="intro">이 화면은 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자를 이 서비스가 계산했는지, 무엇을 알 수 없는지를 적습니다.</p>
+<p class="intro">이 화면은 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자가 자체 계산값인지, 무엇을 알 수 없는지를 적습니다.</p>
 
 <h2>수집 범위</h2>
 <p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답에 나온 브랜드를 세어 카테고리별 순위를 냅니다. 이 서비스는 한 주의 측정이 완료(<code>/runs</code>의 completed)된 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
@@ -404,10 +404,10 @@ export function aboutPage(site: Site): string {
 <li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 종류마다 중요도가 가장 높은 카드 한 장을 먼저 넣고 나머지를 중요도 순으로 채우며, 한 카테고리에서 ${c.cards.maxPerCategory}장을 넘기지 않습니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
 </ul>
 
-<h2>GenRank 원값과 이 서비스 계산값</h2>
+<h2>GenRank 원값과 자체 계산값</h2>
 <ul>
 <li>GenRank 원값: 순위, 지난주 순위, GenRank 점수, 언급 수, 답변 수, 인용한 답변 수, 질문 수, 답변 원문. API 응답의 숫자를 바꾸지 않고 그대로 적습니다.</li>
-<li>이 서비스 계산값: 서비스별 언급 비율(언급 수 / 답변 수), 출처 유형 비중, 지역 질문의 4주 언급 합계, 연속 1위 기간, 중요도. GenRank API는 개수만 제공하고 비율을 제공하지 않으므로 화면의 비율은 모두 이 서비스가 계산한 값입니다.</li>
+<li>자체 계산값: GenRank.com이 준 숫자를 바탕으로 이 서비스가 직접 계산한 값으로, GenRank.com의 결과가 아닙니다. 서비스별 언급 비율(언급 수 / 답변 수), 출처 유형 비중, 지역 질문의 4주 언급 합계, 연속 1위 기간, 중요도가 여기에 듭니다. GenRank API는 개수만 제공하고 비율을 제공하지 않으므로 화면의 비율은 모두 자체 계산값입니다.</li>
 <li>추정: 지역 브랜드와 전국 브랜드는 GenRank에서 서로 다른 개체입니다. 둘을 같은 브랜드로 묶는 것은 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 브랜드 이름과 대조한 결과이며 틀릴 수 있습니다.</li>
 <li>카드 문장은 언어 모델로 만들지 않고 종류별 문장 틀에 API 숫자를 넣어 만듭니다. 그래서 화면 숫자는 같은 주 API 응답과 같습니다.</li>
 </ul>
@@ -426,7 +426,7 @@ export function aboutPage(site: Site): string {
 <li>순위 추이는 각 주 상위 ${c.collect.historyTop}위까지만 받으므로 그 밖으로 나간 주는 그래프에서 비워 둡니다.</li>
 <li>2026-10-18 이전 주는 인용 출처의 서비스별 집계가 없어 출처 이동을 비교하지 않습니다.</li>
 <li>지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻입니다(API 문서 previous_rank).</li>
-<li>GenRank가 제때 답하지 못해 이전 계산값을 보낸 응답(X-GenRank-Stale)은 화면 위쪽에 따로 알립니다.</li>
+<li>GenRank가 제때 답하지 못해 이전에 계산해 둔 값을 보낸 응답(X-GenRank-Stale)은 화면 위쪽에 따로 알립니다.</li>
 <li>하루 호출 한도 때문에 한 주의 수집이 하루에 끝나지 않을 수 있습니다. 이때는 받은 만큼으로 화면을 만들고 남은 카테고리를 다음 실행에 이어 받습니다.</li>
 </ul>
 
@@ -438,7 +438,7 @@ export function aboutPage(site: Site): string {
 <h2>출처와 이용 조건</h2>
 <ul>
 <li>모든 숫자와 답변 원문의 출처는 GenRank.com입니다. 데이터 화면과 카드마다 "출처: GenRank.com"과 측정 주를 적습니다.</li>
-<li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 뗀 값을 GenRank.com의 결과처럼 보이지 않도록 계산값을 구분해 적고, 답변 원문은 짧게 발췌한 뒤 원 페이지로 잇습니다.</li>
+<li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 뗀 값을 GenRank.com의 결과처럼 보이지 않도록 자체 계산값을 구분해 적고, 답변 원문은 짧게 발췌한 뒤 GenRank.com 카테고리 페이지로 잇습니다.</li>
 <li>GenRank.com의 측정 방법은 <a href="${esc(c.site.methodologyUrl)}" rel="noopener">방법론 페이지</a>에 있습니다.</li>
 </ul>
 </div>`,

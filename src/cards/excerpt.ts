@@ -1,4 +1,4 @@
-// AI 답변 원문에서 브랜드 이름 둘레만 짧게 떼어 낸다. 전문은 GenRank.com 원 페이지로 잇는다.
+// AI 답변 원문에서 브랜드 이름 둘레만 짧게 떼어 낸다. 전문은 GenRank.com 카테고리 페이지로 잇는다.
 
 export type Excerpt = { text: string; found: boolean };
 

@@ -1,5 +1,5 @@
 // 카드 문장 틀. 언어 모델 없이 종류별 틀 여러 개 가운데 조건에 맞는 첫 틀을 고른다.
-// 숫자는 API 값을 그대로 넣고, 비율은 이 서비스가 계산한 값임을 사실 표에서 구분한다.
+// 숫자는 API 값을 그대로 넣고, 비율은 자체 계산값임을 사실 표에서 구분한다.
 
 import type { CitationAnomaly, RankAnomaly, RegionalAnomaly, SplitAnomaly } from '../detect/types.ts';
 import { formatInt, formatPct, formatPt, josa } from '../util/korean.ts';

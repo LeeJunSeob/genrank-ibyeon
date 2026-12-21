@@ -22,7 +22,7 @@ export function stripRegionPrefix(name: string, region: Pick<Region, 'name_ko' |
 
 export type RegionalTop = { id: string; slug: string; name: string; mentions: number; meanRank: number };
 
-// 지역 질문의 최근 4주 칸(cells_4w)을 브랜드별로 더해 가장 많이 언급된 곳을 찾는다(이 서비스 집계).
+// 지역 질문의 최근 4주 칸(cells_4w)을 브랜드별로 더해 가장 많이 언급된 곳을 찾는다(자체 계산값).
 export function regionalTop(result: QuestionResultsResponse): RegionalTop | null {
   const totals = new Map<string, { mentions: number; rankSum: number; rankN: number }>();
   for (const c of result.cells_4w.cells) {

@@ -72,7 +72,7 @@ export type Card = {
   facts: Fact[];
   primary: ChartSpec | null;
   related: ChartSpec[];
-  question: { slug: string; text: string; url: string; regional: boolean } | null;
+  question: { slug: string; text: string; regional: boolean } | null;
   answers: AnswerQuote[];
   // 답변 발췌에서 찾는 브랜드 이름
   focus: string | null;
@@ -131,7 +131,7 @@ export function serviceBarsSpec(
   return {
     type: 'bars',
     title: `${row.name}의 AI 서비스별 언급 비율`,
-    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주), 비율은 이 서비스 계산값(언급 수 / 답변 수).`,
+    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주), 비율은 자체 계산값(언급 수 / 답변 수).`,
     unit: 'pct',
     rows: rates.map((r) => ({
       label: r.name,
@@ -159,7 +159,7 @@ export function citationBarsSpec(
   return {
     type: 'bars',
     title: '인용 출처 유형별 비중',
-    caption: '유형별로 그 유형 출처를 하나 이상 인용한 답변 수 / 답변 수. 답변 수는 GenRank 원값, 비중은 이 서비스 계산값.',
+    caption: '유형별로 그 유형 출처를 하나 이상 인용한 답변 수 / 답변 수. 답변 수는 GenRank 원값, 비중은 자체 계산값.',
     unit: 'pct',
     rows: rows.map((r) => ({
       label: TYPE_LABEL[r.t] ?? r.t,
@@ -200,7 +200,7 @@ export function regionalBarsSpec(
     type: 'bars',
     title: `${regionName} 질문의 브랜드별 4주 언급 수`,
     caption:
-      '서비스별 언급 수(GenRank 원값, cells_4w)를 브랜드마다 더한 값으로, 합계는 이 서비스 계산값. ' +
+      '서비스별 언급 수(GenRank 원값, cells_4w)를 브랜드마다 더한 값으로, 합계는 자체 계산값. ' +
       '전국 순위는 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 순위표 이름과 대조한 추정이다.',
     unit: 'count',
     rows,
@@ -363,7 +363,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     title: text.title,
     body: text.body,
     template: text.template,
-    quote: `${text.body} (출처: GenRank.com, 측정 주 ${week}${hasCalc ? '. 비율과 합계는 AI 추천 이변 노트 계산값' : ''})`,
+    quote: `${text.body} (출처: GenRank.com, 측정 주 ${week}${hasCalc ? '. 비율과 합계는 AI 추천 이변 노트의 자체 계산값' : ''})`,
     importance: s.importance,
     magnitude: s.magnitude,
     interest: s.interest,
@@ -375,7 +375,6 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
       ? {
           slug: result.question.slug,
           text: result.question.text,
-          url: fillTemplate(cfg.site.questionPageUrl, { slug: result.question.slug }),
           regional: result.question.region_id !== null,
         }
       : null,

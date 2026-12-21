@@ -72,7 +72,7 @@ export const config = {
     },
   },
 
-  // 중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이 (이 서비스 계산값)
+  // 중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이 (자체 계산값)
   score: {
     leaderChangeBase: 0.8,
     leaderTenureStep: 0.05,
@@ -98,9 +98,8 @@ export const config = {
 
   site: {
     title: 'AI 추천 이변 노트',
-    // GenRank.com 공개 페이지 주소 틀. API 문서에 공개 페이지 주소 규칙이 없어 추정한 값이다.
-    questionPageUrl: 'https://www.genrank.com/questions/{slug}?hl=ko',
-    categoryPageUrl: 'https://www.genrank.com/categories/{key}?hl=ko',
+    // GenRank.com 카테고리 페이지 주소 틀(원 공고에서 확인한 형식). 질문 페이지 주소 규칙은 확인되지 않아 두지 않는다.
+    categoryPageUrl: 'https://www.genrank.com/ko-kr/c/{key}',
     methodologyUrl: 'https://www.genrank.com/methodology?hl=ko',
     termsUrl: 'https://www.genrank.com/terms#data-license',
   },

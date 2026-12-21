@@ -2,7 +2,7 @@ import type { CategoryMatrixResponse } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { SplitAnomaly, SurfaceRate } from './types.ts';
 
-// 브랜드 한 줄의 서비스별 언급 비율(mentions / trials). API는 개수만 주므로 비율은 이 서비스 계산값이다.
+// 브랜드 한 줄의 서비스별 언급 비율(mentions / trials). API는 개수만 주므로 비율은 자체 계산값이다.
 export function surfaceRates(matrix: CategoryMatrixResponse, rowIndex: number, minTrials: number): SurfaceRate[] {
   const row = matrix.rows[rowIndex];
   return row.cells.map((c) => {

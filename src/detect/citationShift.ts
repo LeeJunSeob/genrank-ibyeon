@@ -6,7 +6,7 @@ export const SOURCE_TYPES: SourceType[] = [
   'portal', 'social', 'community', 'directory', 'shopping', 'media', 'reference', 'public', 'other',
 ];
 
-// 출처 유형 비중 = 서비스 전체의 responses 합 / answers 합(이 서비스 계산값).
+// 출처 유형 비중 = 서비스 전체의 responses 합 / answers 합(자체 계산값).
 // API 문서 Conventions: 서비스별 비중은 responses / answers다.
 export function typeShares(c: CategoryCitationsResponse): Map<string, number> {
   const out = new Map<string, number>();

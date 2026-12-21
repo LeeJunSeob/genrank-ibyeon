@@ -81,7 +81,7 @@ test('일부만 수집한 주와 지연 응답을 화면에 알린다', () => {
   const data = { ...latest.data, manifest: { ...latest.data.manifest!, status: 'partial' as const }, stale: ['categories.json'] };
   const html = reportPage(site, { ...latest, data }, { root: '', isIndex: true });
   assert.ok(html.includes('수집이 일부만 끝났습니다'));
-  assert.ok(html.includes('이전 계산값으로 받은 응답이 1건'));
+  assert.ok(html.includes('이전에 계산해 둔 값으로 받은 응답이 1건'));
 });
 
 test('순위선은 방법론이 끊긴 곳에서 선을 나누고 점선을 긋는다', () => {

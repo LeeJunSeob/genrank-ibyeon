@@ -10,5 +10,8 @@ dist-*/
 
 node_modules/
 *.log
+
+# 로컬 실행 기록
+collect_log*.txt
 .DS_Store
 Thumbs.db

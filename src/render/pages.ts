@@ -236,20 +236,46 @@ function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string 
 <details><summary>그래프 수치 표로 보기</summary>${chartTable(spec)}</details>`;
 }
 
-// 서비스마다 카드 브랜드가 답의 몇 번째로 나왔는지 보이는 한 줄 표. 출처 카드는 처음 인용한 도메인을 보인다.
-function answerOrderTable(card: Card): string {
+const COUNT_WORD = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
+const countWord = (n: number) => COUNT_WORD[n] ?? String(n);
+
+// 서비스마다 카드 브랜드가 답의 몇 번째로 나왔는지 보이는 표(출처 카드는 처음 인용한 도메인).
+// 답이 있는 서비스의 값이 모두 같으면 한 줄로 합치고, 다르면 가장 흔한 값에서 많이 벗어난 서비스부터 적는다.
+export function orderRows(card: Card): { label: string | null; value: string }[] {
   const focus = card.focus;
-  const head = focus ? `${esc(focus)} 언급 순서` : '처음 인용한 도메인';
-  const cell = (a: AnswerQuote): string => {
-    if (a.status === 'empty') return 'AI 답변 없음';
-    if (a.status === 'failed') return '수집 실패';
-    if (!focus) return a.citations[0] ? esc(a.citations[0]) : '인용 없음';
-    return a.focusRank === null ? '나오지 않음' : `${a.focusRank}번째(${a.entityCount}곳 가운데)`;
-  };
+  const ok = card.answers.filter((a) => a.status === 'ok');
+  const others = card.answers.filter((a) => a.status !== 'ok');
+  const valueOf = (a: AnswerQuote) => (focus ? (a.focusRank === null ? '나오지 않음' : `${a.focusRank}번째`) : (a.citations[0] ?? '인용 없음'));
+  const rows: { label: string | null; value: string }[] = [];
+  const values = ok.map(valueOf);
+  if (ok.length > 1 && new Set(values).size === 1) {
+    rows.push({ label: null, value: `${others.length ? '답변이 있는 ' : ''}${countWord(ok.length)} 서비스 모두 ${values[0]}` });
+  } else {
+    const counts = new Map<string, number>();
+    for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+    const mode = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const absent = Math.max(0, ...ok.map((a) => a.entityCount)) + 1;
+    const pos = (a: AnswerQuote) => a.focusRank ?? absent;
+    const modeAnswer = ok.find((a) => valueOf(a) === mode);
+    const distance = (a: AnswerQuote) => (focus && modeAnswer ? Math.abs(pos(a) - pos(modeAnswer)) : valueOf(a) === mode ? 0 : 1);
+    const sorted = ok.map((a, i) => ({ a, i })).sort((x, y) => distance(y.a) - distance(x.a) || x.i - y.i);
+    for (const { a } of sorted) {
+      rows.push({ label: a.model, value: focus && a.focusRank !== null ? `${valueOf(a)}(${a.entityCount}곳 가운데)` : valueOf(a) });
+    }
+  }
+  for (const a of others) rows.push({ label: a.model, value: a.status === 'empty' ? 'AI 답변 없음' : '수집 실패' });
+  return rows;
+}
+
+function answerOrderTable(card: Card): string {
+  const head = card.focus ? `${esc(card.focus)} 언급 순서` : '처음 인용한 도메인';
+  const rows = orderRows(card)
+    .map((r) => (r.label === null ? `<tr><td colspan="2">${esc(r.value)}</td></tr>` : `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`))
+    .join('');
   return `<div class="table-scroll"><table class="order-table">
-<caption>${focus ? '답변 안에서 브랜드가 나온 순서(GenRank 원값)' : '답변이 인용한 첫 도메인(GenRank 원값)'}</caption>
+<caption>${card.focus ? '답변 안에서 브랜드가 나온 순서(GenRank 원값), 가장 흔한 순서와 다른 서비스부터' : '답변이 인용한 첫 도메인(GenRank 원값)'}</caption>
 <thead><tr><th scope="col">서비스</th><th scope="col">${head}</th></tr></thead>
-<tbody>${card.answers.map((a) => `<tr><th scope="row">${esc(a.model)}</th><td>${cell(a)}</td></tr>`).join('')}</tbody>
+<tbody>${rows}</tbody>
 </table></div>`;
 }
 

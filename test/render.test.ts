@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../src/config.ts';
 import { prepareSite, writeSite } from '../src/render/site.ts';
-import { cardPage, reportPage } from '../src/render/pages.ts';
+import { cardPage, orderRows, reportPage } from '../src/render/pages.ts';
 import { rankLineSvg, barsSvg } from '../src/render/svg.ts';
 import { Store } from '../src/store/store.ts';
 import { excerptAround } from '../src/cards/excerpt.ts';
@@ -174,10 +174,23 @@ test('카드 상세: 서비스별 언급 순서 표를 먼저 두고 발췌는 �
   const tablePos = html.indexOf('class="order-table"');
   const listPos = html.indexOf('class="answers"');
   assert.ok(tablePos > 0 && tablePos < listPos);
-  assert.equal((html.match(/<tr><th scope="row">/g) ?? []).length >= card.answers.length, true);
   const chatgpt = card.answers.find((a) => a.model === 'ChatGPT')!;
   assert.ok(html.includes(`${chatgpt.focusRank}번째(${chatgpt.entityCount}곳 가운데)`));
   assert.ok(html.includes(`<strong>${card.focus}</strong>`));
   assert.ok(html.includes('class="excerpt clamp"'));
   assert.ok(html.includes('class="expand-btn" aria-expanded="false"'));
+});
+
+test('언급 순서 표: 순서가 모두 같으면 한 줄로 합치고, 다르면 많이 벗어난 서비스부터 적는다', () => {
+  const card = site.latest!.cards.find((c) => c.kind === 'split')!;
+  const same = { ...card, answers: card.answers.map((a) => ({ ...a, status: 'ok', focusRank: 1 })) };
+  assert.deepEqual(orderRows(same), [{ label: null, value: '여섯 서비스 모두 1번째' }]);
+  const withEmpty = { ...same, answers: same.answers.map((a, i) => (i === 1 ? { ...a, status: 'empty' } : a)) };
+  const rows = orderRows(withEmpty);
+  assert.equal(rows[0].value, '답변이 있는 다섯 서비스 모두 1번째');
+  assert.equal(rows[1].value, 'AI 답변 없음');
+  // 데이팅 앱 예시: 대부분 나오지 않고 ChatGPT 3번째, Claude 4번째라 ChatGPT가 맨 앞
+  const diff = orderRows(card);
+  assert.equal(diff[0].label, 'ChatGPT');
+  assert.equal(diff.length, card.answers.length);
 });

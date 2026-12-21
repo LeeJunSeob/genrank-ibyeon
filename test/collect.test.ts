@@ -159,3 +159,27 @@ test('지역 질문 고르기: 업종 수와 질문 수 상한을 지킨다', ()
   assert.equal(pairs[0].leaf, 'food-cafe');
   assert.ok(new Set(pairs.map((p) => p.leaf)).size <= 2);
 });
+
+test('세부 대상: 최상위 분류마다 돌아가며 관심도 순으로 고른다', () => {
+  const cat = (key: string, parent: string | null, level: number, q: number) =>
+    ({ key, name_ko: key, name_en: key, level, geo_mode: 'country', parent_key: parent, questions: q, regional_questions: 0, brands: level > 1 ? 5 : 0, leaders: [] }) as CategoriesResponse['categories'][number];
+  const cats = [
+    cat('services', null, 1, 0),
+    cat('products', null, 1, 0),
+    cat('services-health', 'services', 2, 0),
+    ...Array.from({ length: 6 }, (_, i) => cat(`services-health-${i}`, 'services-health', 3, 100 - i)),
+    cat('products-a', 'products', 2, 10),
+    cat('products-b', 'products', 2, 9),
+  ];
+  const plan = selectTargets(cats, null, { ...config.collect, targetCount: 4 });
+  assert.deepEqual(plan.targets, ['services-health-0', 'products-a', 'services-health-1', 'products-b']);
+});
+
+test('지역 질문 고르기: 한 업종이 질문 상한을 다 쓰지 않게 업종마다 나눈다', () => {
+  const regions = (JSON.parse(readFileSync(join(FIX, 'weeks', WEEK, rel.regions), 'utf8')) as Stored<RegionsResponse>).body.regions;
+  const pairs = pickRegionalPairs(regions, ['services-health-dental'], { ...config.collect, regionalLeafLimit: 3, regionalQuestionLimit: 6 });
+  const per = new Map<string, number>();
+  for (const p of pairs) per.set(p.leaf, (per.get(p.leaf) ?? 0) + 1);
+  assert.equal(pairs.length, 6);
+  assert.ok([...per.values()].every((n) => n <= 2), JSON.stringify([...per]));
+});

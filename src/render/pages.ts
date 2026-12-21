@@ -428,8 +428,8 @@ export function aboutPage(site: Site): string {
 <p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답에 나온 브랜드를 세어 카테고리별 순위를 냅니다. 이 서비스는 한 주의 측정이 완료(<code>/runs</code>의 completed)된 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
 <ul>
 <li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 <code>/categories</code> 응답으로 받아 지난주 저장분과 대조합니다.</li>
-<li>1위가 바뀐 카테고리와 질문 수가 많은 카테고리를 합쳐 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고르고 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
-<li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 업종, ${c.collect.regionalQuestionLimit}개 질문을 받습니다.</li>
+<li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고르고 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
+<li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 업종, ${c.collect.regionalQuestionLimit}개 질문을 받고, 한 업종이 질문을 다 쓰지 않도록 업종마다 나눠 받습니다.</li>
 <li>세부 대상에 들지 않은 카테고리는 1위 대조만 하므로 그 밖의 변화는 카드에 나오지 않습니다.</li>
 </ul>
 

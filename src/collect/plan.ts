@@ -28,14 +28,27 @@ export function leafKeys(categories: Category[]): Set<string> {
   return new Set(categories.filter((c) => !parents.has(c.key) && c.brands > 0).map((c) => c.key));
 }
 
+// 카테고리의 최상위 분류(level 1) 키
+export function rootOf(key: string, byKey: Map<string, Category>): string {
+  let cur = byKey.get(key);
+  const seen = new Set<string>();
+  while (cur && cur.parent_key && byKey.has(cur.parent_key) && !seen.has(cur.key)) {
+    seen.add(cur.key);
+    cur = byKey.get(cur.parent_key);
+  }
+  return cur?.key ?? key;
+}
+
 // 세부 대상 고르기: 지난주 저장분과 견줘 1위가 바뀐 업종을 먼저 넣고(상한 있음),
-// 나머지는 질문 수(전국 + 지역)가 많은 순으로 채운다.
+// 나머지는 최상위 분류(products, services, places 등)마다 돌아가며 관심도(질문 수) 순으로 하나씩 채운다.
+// 한 분류(예: 지역 업종이 많은 services)로 쏠리지 않게 하기 위함이다.
 export function selectTargets(
   categories: Category[],
   prevCategories: Category[] | null,
   c: Config['collect'],
 ): { targets: string[]; leaderChanges: string[] } {
   const leaves = leafKeys(categories);
+  const byKey = new Map(categories.map((x) => [x.key, x]));
   const prevLeader = new Map((prevCategories ?? []).map((x) => [x.key, x.leaders[0]?.id ?? null]));
   const leaderChanges = categories
     .filter((x) => prevLeader.has(x.key) && x.leaders.length > 0 && x.leaders[0].id !== prevLeader.get(x.key))
@@ -45,14 +58,25 @@ export function selectTargets(
   const byInterest = categories
     .filter((x) => leaves.has(x.key))
     .sort((a, b) => interest(b) - interest(a) || a.key.localeCompare(b.key));
-  const changedLeaves = byInterest.filter((x) => leaderChanges.includes(x.key));
 
   const targets: string[] = [];
   const cap = Math.floor(c.targetCount * c.leaderChangeShare);
-  for (const x of changedLeaves.slice(0, cap)) targets.push(x.key);
+  for (const x of byInterest.filter((y) => leaderChanges.includes(y.key)).slice(0, cap)) targets.push(x.key);
+
+  const queues = new Map<string, Category[]>();
   for (const x of byInterest) {
-    if (targets.length >= c.targetCount) break;
-    if (!targets.includes(x.key)) targets.push(x.key);
+    if (targets.includes(x.key)) continue;
+    const root = rootOf(x.key, byKey);
+    queues.set(root, [...(queues.get(root) ?? []), x]);
+  }
+  // 분류 순서는 그 분류에서 관심도가 가장 높은 업종 순
+  const order = [...queues.keys()];
+  while (targets.length < c.targetCount && order.some((r) => (queues.get(r) ?? []).length > 0)) {
+    for (const root of order) {
+      if (targets.length >= c.targetCount) break;
+      const next = queues.get(root)?.shift();
+      if (next) targets.push(next.key);
+    }
   }
   return { targets, leaderChanges };
 }
@@ -96,12 +120,20 @@ export function pickRegionalPairs(regions: Region[], targets: string[], c: Confi
   const leaves = [...byLeaf.keys()]
     .sort((a, b) => rank(a) - rank(b) || byLeaf.get(b)!.length - byLeaf.get(a)!.length || a.localeCompare(b))
     .slice(0, c.regionalLeafLimit);
+  // 한 업종이 질문 상한을 다 쓰지 않도록 업종마다 몫을 나누고, 남는 몫은 다음 차례에 채운다.
+  const perLeaf = Math.max(1, Math.ceil(c.regionalQuestionLimit / Math.max(1, leaves.length)));
+  const queues = leaves.map((leaf) => ({
+    leaf,
+    pairs: [...byLeaf.get(leaf)!].sort((a, b) => Number(b.published) - Number(a.published) || a.region.slug.localeCompare(b.region.slug)),
+  }));
   const out: RegionalPair[] = [];
-  for (const leaf of leaves) {
-    const pairs = [...byLeaf.get(leaf)!].sort((a, b) => Number(b.published) - Number(a.published) || a.region.slug.localeCompare(b.region.slug));
-    for (const p of pairs) {
-      if (out.length >= c.regionalQuestionLimit) return out;
-      out.push({ leaf, region: p.region, slug: `${leaf}--${p.region.slug}` });
+  for (let round = 0; out.length < c.regionalQuestionLimit && queues.some((q) => q.pairs.length > 0); round++) {
+    for (const q of queues) {
+      const take = q.pairs.splice(0, round === 0 ? perLeaf : 1);
+      for (const p of take) {
+        if (out.length >= c.regionalQuestionLimit) return out;
+        out.push({ leaf: q.leaf, region: p.region, slug: `${q.leaf}--${p.region.slug}` });
+      }
     }
   }
   return out;

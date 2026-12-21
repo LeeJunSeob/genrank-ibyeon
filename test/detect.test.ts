@@ -15,6 +15,7 @@ import { detectServiceSplit } from '../src/detect/serviceSplit.ts';
 import { detectRegional, stripRegionPrefix, regionalTop } from '../src/detect/regional.ts';
 import { detectCitationShift } from '../src/detect/citationShift.ts';
 import { scoreAll, selectCards } from '../src/detect/score.ts';
+import { separated, wilson } from '../src/detect/stats.ts';
 import type { Anomaly } from '../src/detect/types.ts';
 
 const cat = { key: 'apps-video', name_ko: '영상 앱', name_en: 'Video apps', level: 2, geo_mode: 'country' as const };
@@ -253,4 +254,18 @@ test('카드 고르기: 종류별 상한을 지키고 후보가 있는 종류는
   assert.equal(count('rank'), 5);
   assert.equal(count('split'), 2);
   assert.equal(count('citation'), 1);
+});
+
+test('Wilson 구간: 32회 중 13회는 대략 25%에서 58% 사이다', () => {
+  const [lo, hi] = wilson(13, 32, 1.96);
+  assert.ok(Math.abs(lo - 0.255) < 0.005 && Math.abs(hi - 0.576) < 0.005, `${lo} ${hi}`);
+  assert.equal(separated([0.1, 0.2], [0.3, 0.4]), true);
+  assert.equal(separated([0.1, 0.35], [0.3, 0.4]), false);
+});
+
+test('AI 서비스 간 분열: 차이가 기준을 넘어도 표본이 작아 구간이 겹치면 고르지 않는다', () => {
+  // 20회 중 10회(50%)와 20회 중 4회(20%): 차이 30%p지만 95% 구간이 겹친다
+  assert.deepEqual(detectServiceSplit(matrix([{ name: '작음', rank: 2, mentions: [10, 4, 7] }], 20), d, '2026-12-13'), []);
+  // 같은 비율이라도 표본이 크면 고른다
+  assert.equal(detectServiceSplit(matrix([{ name: '큼', rank: 2, mentions: [100, 40, 70] }], 200), d, '2026-12-13').length, 1);
 });

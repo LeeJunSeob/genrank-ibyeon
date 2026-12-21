@@ -86,6 +86,7 @@ h1 { font-size: 1.35rem; margin: 0.5em 0 0.2em; }
 .chart .bar-muted { fill: var(--bar-muted); }
 .chart .bar-prev { fill: var(--bar-prev); stroke: var(--muted); stroke-width: 0.5; }
 .chart .val { fill: var(--ink); }
+.chart .ci { fill: none; stroke: var(--ink); stroke-width: 1; }
 
 .crumb { font-size: 0.9rem; margin: 14px 0 0; }
 .kind-line { font-size: 0.9rem; color: var(--muted); margin: 0.8em 0 0; }

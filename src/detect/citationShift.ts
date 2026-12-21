@@ -1,6 +1,7 @@
 import type { CategoryCitationsResponse, SourceType } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { CitationAnomaly, TypeShare } from './types.ts';
+import { separated, wilson } from './stats.ts';
 
 export const SOURCE_TYPES: SourceType[] = [
   'portal', 'social', 'community', 'directory', 'shopping', 'media', 'reference', 'public', 'other',
@@ -8,14 +9,19 @@ export const SOURCE_TYPES: SourceType[] = [
 
 // 출처 유형 비중 = 서비스 전체의 responses 합 / answers 합(자체 계산값).
 // API 문서 Conventions: 서비스별 비중은 responses / answers다.
-export function typeShares(c: CategoryCitationsResponse): Map<string, number> {
-  const out = new Map<string, number>();
+export function typeCounts(c: CategoryCitationsResponse): Map<string, { k: number; n: number }> {
+  const out = new Map<string, { k: number; n: number }>();
   for (const t of c.types) {
-    const responses = t.by_model.reduce((s, m) => s + m.responses, 0);
-    const answers = t.by_model.reduce((s, m) => s + m.answers, 0);
-    out.set(t.type, answers > 0 ? responses / answers : 0);
+    out.set(t.type, {
+      k: t.by_model.reduce((s, m) => s + m.responses, 0),
+      n: t.by_model.reduce((s, m) => s + m.answers, 0),
+    });
   }
   return out;
+}
+
+export function typeShares(c: CategoryCitationsResponse): Map<string, number> {
+  return new Map([...typeCounts(c)].map(([t, { k, n }]) => [t, n > 0 ? k / n : 0]));
 }
 
 export function totalAnswers(c: CategoryCitationsResponse): number {
@@ -39,16 +45,23 @@ export function detectCitationShift(
   const answersPrev = totalAnswers(prev);
   if (answersNow < cfg.citation.minAnswers || answersPrev < cfg.citation.minAnswers) return [];
 
-  const sNow = typeShares(now);
-  const sPrev = typeShares(prev);
+  const cNow = typeCounts(now);
+  const cPrev = typeCounts(prev);
   const shares: TypeShare[] = SOURCE_TYPES.map((type) => {
-    const a = sNow.get(type) ?? 0;
-    const b = sPrev.get(type) ?? 0;
-    return { type, now: a, prev: b, delta: a - b };
+    const a = cNow.get(type) ?? { k: 0, n: answersNow };
+    const b = cPrev.get(type) ?? { k: 0, n: answersPrev };
+    const pNow = a.n > 0 ? a.k / a.n : 0;
+    const pPrev = b.n > 0 ? b.k / b.n : 0;
+    const ciNow = wilson(a.k, a.n, cfg.ciZ);
+    const ciPrev = wilson(b.k, b.n, cfg.ciZ);
+    const delta = pNow - pPrev;
+    // 변화 폭이 기준 이상이고 두 주의 95% 구간이 겹치지 않을 때만 유의한 이동으로 본다.
+    const significant = Math.abs(delta) * 100 >= cfg.citation.minTypeShiftPt && separated(ciNow, ciPrev);
+    return { type, now: pNow, prev: pPrev, delta, kNow: a.k, nNow: a.n, kPrev: b.k, nPrev: b.n, ciNow, ciPrev, significant };
   });
   const gain = shares.reduce((m, s) => (s.delta > m.delta ? s : m), shares[0]);
   const loss = shares.reduce((m, s) => (s.delta < m.delta ? s : m), shares[0]);
-  const typeShifted = Math.max(Math.abs(gain.delta), Math.abs(loss.delta)) * 100 >= cfg.citation.minTypeShiftPt;
+  const typeShifted = gain.significant || loss.significant;
 
   const tNow = topDomain(now);
   const tPrev = topDomain(prev);

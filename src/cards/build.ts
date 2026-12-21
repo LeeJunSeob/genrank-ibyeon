@@ -7,7 +7,8 @@ import type {
 } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { WeekData } from '../data/load.ts';
-import { typeShares, SOURCE_TYPES } from '../detect/citationShift.ts';
+import { typeCounts, typeShares, SOURCE_TYPES } from '../detect/citationShift.ts';
+import { wilson } from '../detect/stats.ts';
 import { regionalPairsByLeaf } from '../detect/index.ts';
 import { comparable } from '../detect/methodology.ts';
 import { normalizeName, stripRegionPrefix } from '../detect/regional.ts';
@@ -38,7 +39,8 @@ export type BarsSpec = {
   title: string;
   caption: string;
   unit: 'pct' | 'count';
-  rows: { label: string; value: number; prev: number | null; note: string; role: 'focus' | 'muted' }[];
+  // ci: 이번 주 값의 95% 신뢰구간(Wilson). 막대 위에 얇은 선으로 그린다.
+  rows: { label: string; value: number; prev: number | null; ci: [number, number] | null; note: string; role: 'focus' | 'muted' }[];
   legend: { now: string; prev: string } | null;
 };
 
@@ -125,23 +127,25 @@ export function serviceBarsSpec(
   entityId: string | null,
   minTrials: number,
   labels: Record<string, string>,
+  z: number,
   focusModels: string[] = [],
 ): BarsSpec | null {
   if (!matrix) return null;
   const i = entityId ? matrix.rows.findIndex((r) => r.id === entityId) : 0;
   if (i < 0 || !matrix.rows[i]) return null;
   const row = matrix.rows[i];
-  const rates = surfaceRates(matrix, i, minTrials, labels);
+  const rates = surfaceRates(matrix, i, minTrials, labels, z);
   return {
     type: 'bars',
     title: `${row.name}의 AI 서비스별 언급 비율`,
-    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주), 비율은 자체 계산값(언급 수 / 답변 수).`,
+    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주), 비율은 자체 계산값(언급 수 / 답변 수). 막대 위 가는 선은 비율의 95% 신뢰구간(Wilson)이다.`,
     unit: 'pct',
     rows: rates.map((r) => ({
       label: r.name,
       value: r.rate ?? 0,
       prev: null,
-      note: `${formatInt(r.mentions)} / ${formatInt(r.trials)}`,
+      ci: r.ci,
+      note: `${formatInt(r.trials)}회 중 ${formatInt(r.mentions)}회`,
       role: focusModels.includes(r.model_id) ? ('focus' as const) : ('muted' as const),
     })),
     legend: null,
@@ -151,10 +155,12 @@ export function serviceBarsSpec(
 export function citationBarsSpec(
   now: CategoryCitationsResponse | null,
   prev: CategoryCitationsResponse | null,
+  z: number,
   focusTypes: string[] = [],
 ): BarsSpec | null {
   if (!now || now.answers.length === 0) return null;
   const sNow = typeShares(now);
+  const counts = typeCounts(now);
   const sPrev = prev && prev.answers.length > 0 ? typeShares(prev) : null;
   const rows = SOURCE_TYPES.map((t) => ({ t, n: sNow.get(t) ?? 0, p: sPrev?.get(t) ?? null }))
     .filter((r) => r.n > 0 || (r.p ?? 0) > 0)
@@ -163,13 +169,14 @@ export function citationBarsSpec(
   return {
     type: 'bars',
     title: '인용 출처 유형별 비중',
-    caption: '유형별로 그 유형 출처를 하나 이상 인용한 답변 수 / 답변 수. 답변 수는 GenRank 원값, 비중은 자체 계산값.',
+    caption: '유형별로 그 유형 출처를 하나 이상 인용한 답변 수 / 답변 수. 답변 수는 GenRank 원값, 비중은 자체 계산값. 이번 주 막대 위 가는 선은 95% 신뢰구간(Wilson)이다.',
     unit: 'pct',
     rows: rows.map((r) => ({
       label: TYPE_LABEL[r.t] ?? r.t,
       value: r.n,
       prev: r.p,
-      note: '',
+      ci: counts.get(r.t) ? wilson(counts.get(r.t)!.k, counts.get(r.t)!.n, z) : null,
+      note: counts.get(r.t) ? `${formatInt(counts.get(r.t)!.n)}건 중 ${formatInt(counts.get(r.t)!.k)}건` : '',
       role: focusTypes.includes(r.t) ? ('focus' as const) : ('muted' as const),
     })),
     legend: sPrev ? { now: `이번 주(${now.week_start})`, prev: `지난주(${prev?.week_start})` } : null,
@@ -196,6 +203,7 @@ export function regionalBarsSpec(
         label: name,
         value: n,
         prev: null,
+        ci: null,
         note: natRank ? `전국 ${natRank}위(추정)` : '전국 순위 밖',
         role: id === focusId ? ('focus' as const) : ('muted' as const),
       };
@@ -225,6 +233,8 @@ function textFor(a: Anomaly, cat: string): Text {
   }
 }
 
+const ciText = (ci: [number, number] | null) => (ci ? `${formatPct(ci[0])}에서 ${formatPct(ci[1])}` : '계산 안 함');
+
 function factsFor(a: Anomaly, data: WeekData): Fact[] {
   switch (a.kind) {
     case 'rank': {
@@ -244,8 +254,8 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
       return [
         { label: `${withModel(a.high.name, a.high.model)} 언급 수`, value: `${formatInt(a.high.trials)}회 중 ${formatInt(a.high.mentions)}회`, origin: 'genrank' },
         { label: `${withModel(a.low.name, a.low.model)} 언급 수`, value: `${formatInt(a.low.trials)}회 중 ${formatInt(a.low.mentions)}회`, origin: 'genrank' },
-        { label: `${a.high.name} 언급 비율`, value: formatPct(a.high.rate ?? 0), origin: 'calc' },
-        { label: `${a.low.name} 언급 비율`, value: formatPct(a.low.rate ?? 0), origin: 'calc' },
+        { label: `${a.high.name} 언급 비율(95% 구간)`, value: `${formatPct(a.high.rate ?? 0)}(${ciText(a.high.ci)})`, origin: 'calc' },
+        { label: `${a.low.name} 언급 비율(95% 구간)`, value: `${formatPct(a.low.rate ?? 0)}(${ciText(a.low.ci)})`, origin: 'calc' },
         { label: '두 서비스의 차이', value: formatPt(a.gap), origin: 'calc' },
         { label: `${a.entity.name} 전국 순위`, value: `${a.rank}위`, origin: 'genrank' },
       ];
@@ -322,6 +332,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
   const continuity = cfg.detect.methodologyContinuity;
   const minTrials = cfg.detect.split.minTrials;
   const labels = cfg.site.surfaceLabels;
+  const z = cfg.detect.ciZ;
 
   let primary: ChartSpec | null = null;
   const related: ChartSpec[] = [];
@@ -329,15 +340,15 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
 
   if (a.kind === 'rank') {
     primary = rankLineSpec(d.history, [a.entity.id, a.displaced?.id ?? ''], catName, continuity);
-    const bars = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels);
+    const bars = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z);
     if (bars) related.push(bars);
-    const cit = citationBarsSpec(d.citations, d.citationsPrev);
+    const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
     if (cit) related.push(cit);
   } else if (a.kind === 'split') {
-    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, [a.high.model_id, a.low.model_id]);
+    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z, [a.high.model_id, a.low.model_id]);
     const line = rankLineSpec(d.history, [a.entity.id], catName, continuity);
     if (line) related.push(line);
-    const cit = citationBarsSpec(d.citations, d.citationsPrev);
+    const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
     if (cit) related.push(cit);
   } else if (a.kind === 'regional') {
     const result = data.question(a.questionSlug);
@@ -351,7 +362,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     const line = rankLineSpec(d.history, a.nationalMatch ? [a.nationalMatch.id] : [], catName, continuity);
     if (line) related.push(line);
   } else {
-    primary = citationBarsSpec(d.citations, d.citationsPrev, [a.gain.type, a.loss.type]);
+    primary = citationBarsSpec(d.citations, d.citationsPrev, z, [a.gain.type, a.loss.type]);
     const line = rankLineSpec(d.history, leaderId ? [leaderId] : [], catName, continuity);
     if (line) related.push(line);
   }

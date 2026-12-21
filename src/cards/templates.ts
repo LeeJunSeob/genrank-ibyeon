@@ -151,7 +151,7 @@ const regionalRules: Rule<RegionalAnomaly>[] = [
 const citationRules: Rule<CitationAnomaly>[] = [
   {
     id: 'citation-move',
-    when: (a) => a.sub !== 'domain' && a.gain.delta > 0 && a.loss.delta < 0,
+    when: (a) => a.sub !== 'domain' && a.gain.significant && a.loss.significant && a.gain.delta > 0 && a.loss.delta < 0,
     make: (a, cat) => {
       const g = TYPE_LABEL[a.gain.type];
       const l = TYPE_LABEL[a.loss.type];
@@ -170,7 +170,8 @@ const citationRules: Rule<CitationAnomaly>[] = [
     id: 'citation-type',
     when: (a) => a.sub !== 'domain',
     make: (a, cat) => {
-      const s = Math.abs(a.gain.delta) >= Math.abs(a.loss.delta) ? a.gain : a.loss;
+      const cands = [a.gain, a.loss].filter((x) => x.significant);
+      const s = cands.length === 2 ? (Math.abs(a.gain.delta) >= Math.abs(a.loss.delta) ? a.gain : a.loss) : (cands[0] ?? a.gain);
       const up = s.delta > 0;
       return {
         title: `${cat} 답변의 ${TYPE_LABEL[s.type]} 인용 비중 ${formatPt(s.delta)} ${up ? '증가' : '감소'}`,

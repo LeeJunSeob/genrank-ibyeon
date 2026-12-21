@@ -234,13 +234,14 @@ function chartTable(spec: ChartSpec): string {
       .join('')}</tbody></table></div>`;
   }
   const hasPrev = spec.rows.some((r) => r.prev !== null);
+  const hasCi = spec.rows.some((r) => r.ci !== null);
   const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : formatInt(v));
   return `<div class="table-scroll"><table><caption>${esc(spec.title)}</caption>
-<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(자체 계산값)' : '합계(자체 계산값)'}</th>${hasPrev ? '<th scope="col">지난주(자체 계산값)</th>' : ''}<th scope="col">비고</th></tr></thead>
+<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(자체 계산값)' : '합계(자체 계산값)'}</th>${hasCi ? '<th scope="col">95% 구간</th>' : ''}${hasPrev ? '<th scope="col">지난주(자체 계산값)</th>' : ''}<th scope="col">원값</th></tr></thead>
 <tbody>${spec.rows
     .map(
       (r) =>
-        `<tr><th scope="row">${esc(r.label)}</th><td class="num">${fmt(r.value)}</td>${hasPrev ? `<td class="num">${r.prev === null ? '' : fmt(r.prev)}</td>` : ''}<td>${esc(r.note)}</td></tr>`,
+        `<tr><th scope="row">${esc(r.label)}</th><td class="num">${fmt(r.value)}</td>${hasCi ? `<td class="num">${r.ci ? `${formatPct(r.ci[0])}에서 ${formatPct(r.ci[1])}` : ''}</td>` : ''}${hasPrev ? `<td class="num">${r.prev === null ? '' : fmt(r.prev)}</td>` : ''}<td>${esc(r.note)}</td></tr>`,
     )
     .join('')}</tbody></table></div>`;
 }
@@ -437,10 +438,13 @@ export function aboutPage(site: Site): string {
 <thead><tr><th scope="col">종류</th><th scope="col">기준(예시 초기값, 조정 가능)</th><th scope="col">쓰는 자료</th></tr></thead>
 <tbody>
 <tr><th scope="row">${KIND_LABEL.rank}</th><td>1위가 바뀐 경우, 상위 ${d.rank.topN}위 안에서 ${d.rank.bigMoveMin}계단 이상 움직인 경우, 지난주 순위가 없던 브랜드가 ${d.rank.newEntryMaxRank}위 안에 든 경우. 방법론 메이저 버전이 바뀐 주는 지난주와 비교하지 않으며, 4.x부터 7.x까지는 이어진 것으로 봅니다(API 문서 2.9.4).</td><td>순위표, 순위 추이</td></tr>
-<tr><th scope="row">${KIND_LABEL.split}</th><td>상위 ${d.split.topN}위 브랜드의 서비스별 언급 비율 차이가 ${Math.round(d.split.minGap * 100)}%p 이상인 경우, 또는 한 서비스에서 ${pct(d.split.onlyHighMin)} 이상이고 나머지 서비스에서는 모두 ${pct(d.split.onlyLowMax)} 이하인 경우. 답변이 ${d.split.minTrials}건 미만인 서비스는 비율을 계산하지 않습니다.</td><td>AI 서비스별 언급 수(최근 4주)</td></tr>
+<tr><th scope="row">${KIND_LABEL.split}</th><td>상위 ${d.split.topN}위 브랜드의 서비스별 언급 비율 차이가 ${Math.round(d.split.minGap * 100)}%p 이상인 경우, 또는 한 서비스에서 ${pct(d.split.onlyHighMin)} 이상이고 나머지 서비스에서는 모두 ${pct(d.split.onlyLowMax)} 이하인 경우. 답변이 ${d.split.minTrials}건 미만인 서비스는 비율을 계산하지 않고, 두 서비스의 95% 신뢰구간이 겹치면 고르지 않습니다.</td><td>AI 서비스별 언급 수(최근 4주)</td></tr>
 <tr><th scope="row">${KIND_LABEL.regional}</th><td>지역 질문에서 4주 언급 수 합이 가장 많은 지역 브랜드가, 이름이 같은 전국 브랜드 기준으로 전국 ${d.regional.minNationalRank}위 이하이거나 전국 순위표에 없는 경우. 같은 업종 지역 질문이 ${d.regional.minRegionsForPeerCompare}곳 이상이면 다른 지역들과 최다 언급이 다른 곳도 고릅니다. 4주 언급 합이 ${d.regional.minMentions}회 미만이면 보지 않습니다.</td><td>지역 목록, 지역 질문 결과, 전국 순위표</td></tr>
-<tr><th scope="row">${KIND_LABEL.citation}</th><td>출처 유형 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직인 경우, 가장 많이 인용된 도메인이 바뀐 경우. 답변이 ${d.citation.minAnswers}건 미만이면 보지 않습니다.</td><td>이번 주와 지난주 인용 출처</td></tr>
+<tr><th scope="row">${KIND_LABEL.citation}</th><td>출처 유형 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직인 경우, 가장 많이 인용된 도메인이 바뀐 경우. 비중 변화는 두 주의 95% 신뢰구간이 겹치지 않을 때만 봅니다. 답변이 ${d.citation.minAnswers}건 미만이면 보지 않습니다.</td><td>이번 주와 지난주 인용 출처</td></tr>
 </tbody></table></div>
+
+<h2>작은 표본의 비율 비교</h2>
+<p>AI 서비스별 언급 수는 서비스마다 4주에 수십 번 묻는 정도라 표본이 작습니다. 예를 들어 32번 가운데 13번 언급된 비율 40.6%는 실제로는 25%에서 58% 사이일 수 있습니다. 그래서 비율마다 95% 신뢰구간(Wilson 점수 구간)을 계산하고, 비율 차이가 기준을 넘더라도 두 서비스의 구간이 겹치면 분열로 보지 않습니다. 출처 이동도 같은 방식으로, 출처 유형 비중의 이번 주와 지난주 구간이 겹치지 않을 때만 이동으로 봅니다. 카드 상세의 막대 위 가는 선이 이 구간이고, 옆에 "32회 중 13회" 같은 원값을 함께 적습니다.</p>
 
 <h2>중요도와 카드 순서</h2>
 <p>중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이</p>

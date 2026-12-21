@@ -45,6 +45,8 @@ export type SurfaceRate = {
   trials: number;
   // mentions / trials, 자체 계산값. 시도 수가 기준보다 적으면 null
   rate: number | null;
+  // rate의 95% 신뢰구간(Wilson), rate가 null이면 null
+  ci: [number, number] | null;
 };
 
 export type SplitAnomaly = {
@@ -77,7 +79,20 @@ export type RegionalAnomaly = {
   peer: { name: string; regions: number; of: number } | null;
 };
 
-export type TypeShare = { type: string; now: number; prev: number; delta: number };
+export type TypeShare = {
+  type: string;
+  now: number;
+  prev: number;
+  delta: number;
+  // 비중의 원값(그 유형을 인용한 답변 수 / 답변 수)과 95% 신뢰구간, 두 주의 구간이 겹치지 않는지
+  kNow: number;
+  nNow: number;
+  kPrev: number;
+  nPrev: number;
+  ciNow: [number, number];
+  ciPrev: [number, number];
+  significant: boolean;
+};
 
 export type CitationAnomaly = {
   kind: 'citation';

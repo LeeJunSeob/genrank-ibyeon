@@ -111,13 +111,14 @@ test('막대 그래프는 값과 지난주 값을 함께 그린다', () => {
       title: '시험',
       caption: '',
       unit: 'pct',
-      rows: [{ label: '디렉터리', value: 0.49, prev: 0.18, note: '', role: 'focus' }],
+      rows: [{ label: '디렉터리', value: 0.49, prev: 0.18, ci: [0.4, 0.58], note: '', role: 'focus' }],
       legend: { now: '이번 주', prev: '지난주' },
     },
     { compact: false, continuity: [], id: 'b' },
   );
   assert.ok(svg.includes('49.0% (지난주 18.0%)'));
   assert.equal((svg.match(/class="bar-prev"/g) ?? []).length, 2);
+  assert.equal((svg.match(/class="ci"/g) ?? []).length, 1);
 });
 
 test('조사는 받침에 맞춰 고른다', () => {

@@ -107,7 +107,10 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
   const rowH = opts.narrow ? (hasPrev ? 28 : 24) : o.compact ? (hasPrev ? 22 : 18) : hasPrev ? 34 : 28;
   const top = spec.legend ? (o.compact ? 20 : 26) : 4;
   const H = top + spec.rows.length * rowH + 6;
-  const maxVal = Math.max(...spec.rows.map((r) => Math.max(r.value, r.prev ?? 0)), spec.unit === 'pct' ? 0.1 : 1);
+  // 신뢰구간은 상세 그림에만 그린다. 작은 그림은 막대만 남긴다.
+  const showCi = !opts.compact;
+  const top3 = (r: BarsSpec['rows'][number]) => Math.max(r.value, r.prev ?? 0, showCi && r.ci ? r.ci[1] : 0);
+  const maxVal = Math.max(...spec.rows.map(top3), spec.unit === 'pct' ? 0.1 : 1);
   const scaleMax = spec.unit === 'pct' ? Math.min(1, Math.ceil(maxVal * 10) / 10) : maxVal;
   const barW = (v: number) => Math.max(0, (v / scaleMax) * (W - labelW - valueW - 8));
   const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : `${formatInt(v)}회`);
@@ -136,8 +139,14 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
     } else {
       parts.push(`<rect class="bar-${r.role}" x="${labelW}" y="${r1(mid - mainH / 2)}" width="${r1(barW(r.value))}" height="${mainH}"/>`);
     }
+    if (showCi && r.ci) {
+      const cy = r1(hasPrev ? mid - mainH / 2 : mid);
+      const x1 = r1(labelW + barW(r.ci[0]));
+      const x2 = r1(labelW + barW(r.ci[1]));
+      parts.push(`<path class="ci" d="M${x1} ${cy}H${x2}M${x1} ${cy - 4}V${cy + 4}M${x2} ${cy - 4}V${cy + 4}"/>`);
+    }
     const valueText = hasPrev && !o.compact && r.prev !== null ? `${fmt(r.value)} (지난주 ${fmt(r.prev)})` : fmt(r.value);
-    parts.push(`<text class="val" x="${r1(labelW + barW(Math.max(r.value, r.prev ?? 0)) + 6)}" y="${r1(mid) + 4}">${esc(valueText)}</text>`);
+    parts.push(`<text class="val" x="${r1(labelW + barW(top3(r)) + 6)}" y="${r1(mid) + 4}">${esc(valueText)}</text>`);
     if (!o.compact && r.note) {
       parts.push(`<text class="ax" x="${W - 4}" y="${r1(mid) + 4}" text-anchor="end">${esc(r.note)}</text>`);
     }

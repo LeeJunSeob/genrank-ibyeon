@@ -38,6 +38,8 @@ export const config = {
   detect: {
     // 방법론 메이저 번호가 같은 묶음 안이면 이어서 비교한다(API 문서 2.9.4: 4.x, 5.x, 6.x는 7.x로 이어짐)
     methodologyContinuity: [[4, 5, 6, 7]] as number[][],
+    // 비율 비교의 신뢰구간 폭(Wilson, 1.96이면 95%). 분열과 출처 이동은 두 구간이 겹치지 않을 때만 본다.
+    ciZ: 1.96,
     rank: {
       topN: 10,
       // 상위 10위 안에서 이 계단 이상 움직이면 큰 변동으로 본다

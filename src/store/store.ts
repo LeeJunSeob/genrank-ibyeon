@@ -31,10 +31,12 @@ export type Manifest = {
   errors: { rel: string; code: string; message: string }[];
 };
 
+// 최근 수집 확인 결과. 수집을 못 한 실행도 problem에 이유를 남겨 화면에 알린다.
 export type Status = {
   checkedAt: string;
-  runs: RunsResponse;
+  runs: RunsResponse | null;
   runsStale: string | null;
+  problem: null | { code: 'missing-key' | 'api-error' | 'unexpected'; message: string };
 };
 
 export type DatasetInfo = { example: boolean; note?: string };

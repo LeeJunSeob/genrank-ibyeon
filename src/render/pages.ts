@@ -73,15 +73,27 @@ ${o.body}
 `;
 }
 
+// 최근 수집 실행이 키 없음이나 오류로 끝났을 때의 안내
+function problemLine(status: Status | null, hasData: boolean): { flag: string; line: string } | null {
+  const p = status?.problem;
+  if (!p || !status) return null;
+  const at = formatKst(status.checkedAt);
+  const tail = hasData ? ' 화면은 마지막으로 받은 자료로 만들었습니다.' : '';
+  if (p.code === 'missing-key') {
+    return { flag: '수집 키 없음', line: `${at} 수집 확인에서 GenRank API 키가 설정되지 않아 새 자료를 받지 못했습니다.${tail}` };
+  }
+  return { flag: '수집 오류', line: `${at} 수집 중 GenRank API 오류로 새 자료를 받지 못했습니다(${p.message}). 다음 실행에서 다시 시도합니다.${tail}` };
+}
+
 export function latestRun(status: Status | null): Run | null {
-  const runs = (status?.runs.runs ?? []).filter((r) => r.scope === 'national' && (r.language === 'ko' || r.language === null));
+  const runs = (status?.runs?.runs ?? []).filter((r) => r.scope === 'national' && (r.language === 'ko' || r.language === null));
   return runs.sort((a, b) => b.week_start.localeCompare(a.week_start))[0] ?? null;
 }
 
 // 측정 주와 갱신 상태. 한 줄 요약만 보이고 자세한 내용은 펼쳐 본다.
 function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   const m = wb.data.manifest;
-  const runOfWeek = (wb.data.runs?.runs ?? site.status?.runs.runs ?? []).find((r) => r.week_start === wb.week && r.scope === 'national');
+  const runOfWeek = (wb.data.runs?.runs ?? site.status?.runs?.runs ?? []).find((r) => r.week_start === wb.week && r.scope === 'national');
   const confirmed = runOfWeek ? runOfWeek.status === 'completed' : true;
   const flags: string[] = [];
   const lines: string[] = [];
@@ -104,6 +116,11 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
           ? `<p>${esc(run.week_start)} 주 측정이 진행 중입니다${progress}. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`
           : `<p>${esc(run.week_start)} 주 측정이 실패로 기록되었습니다. 확정된 ${esc(wb.week)} 주 리포트를 보여 드립니다.</p>`,
       );
+    }
+    const problem = problemLine(site.status, true);
+    if (problem) {
+      flags.push(problem.flag);
+      lines.push(`<p>${esc(problem.line)}</p>`);
     }
     if (site.status?.runsStale) {
       flags.push('측정 상태 재확인 필요');
@@ -162,6 +179,7 @@ export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; 
   const title = site.cfg.site.title;
   if (!wb) {
     const run = latestRun(site.status);
+    const problem = problemLine(site.status, false);
     const runLine = run
       ? `<p>GenRank 측정 상태: ${esc(run.week_start)} 주 ${run.status === 'running' ? '측정 진행 중' : run.status === 'completed' ? '측정 완료, 수집 대기' : '측정 실패'}.</p>`
       : '';
@@ -172,7 +190,7 @@ export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; 
       week: null,
       description: 'GenRank.com 주간 지수에서 AI 추천이 크게 움직인 곳을 골라 근거와 함께 보여 줍니다.',
       body: `<h1>이번 주 AI 추천 이변</h1>
-<section class="state" aria-live="polite"><p>아직 확정된 측정 주의 자료가 없습니다. 첫 수집이 끝나면 이 화면에 카드가 나타납니다.</p>${runLine}</section>`,
+<section class="state" aria-live="polite"><p>아직 확정된 측정 주의 자료가 없습니다. 첫 수집이 끝나면 이 화면에 카드가 나타납니다.</p>${runLine}${problem ? `<p class="notice">${esc(problem.line)}</p>` : ''}</section>`,
     });
   }
 

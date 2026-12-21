@@ -46,7 +46,7 @@ export async function readRuns(d: Deps): Promise<{ runs: RunsResponse; stale: st
 export async function collect(d: Deps): Promise<CollectResult> {
   const { client, store, cfg, say } = d;
   const { runs, stale } = await readRuns(d);
-  store.writeJson('status.json', { checkedAt: d.now().toISOString(), runs, runsStale: stale }, true);
+  store.writeJson('status.json', { checkedAt: d.now().toISOString(), runs, runsStale: stale, problem: null }, true);
 
   const { completed, inProgress } = runState(runs);
   if (inProgress) say(`${inProgress.week_start} 주 측정 진행 중(${inProgress.questions_completed}/${inProgress.questions_total}).`);

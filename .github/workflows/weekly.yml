@@ -32,12 +32,23 @@ jobs:
 
       # 수집 원본은 저장소에 올리지 않고 캐시로만 다음 실행에 넘긴다.
       - name: 지난 수집분 불러오기
+        id: cache
         uses: actions/cache/restore@v4
         with:
           path: data
           key: genrank-data-${{ github.run_id }}
           restore-keys: genrank-data-
 
+      # 첫 배포이거나 캐시가 지워졌으면 빈 data/에서 시작한다. 수집이 끝나지 않아도 빌드는
+      # '아직 확정된 측정 주의 자료가 없습니다' 화면을 만들어 배포한다.
+      - name: 수집분이 없을 때 준비
+        if: steps.cache.outputs.cache-matched-key == ''
+        run: |
+          mkdir -p data
+          echo "::notice::지난 수집분이 없어 처음부터 받습니다."
+
+      # 키가 없거나 API 오류가 나도 이 단계는 실패하지 않는다. 이유는 data/status.json에
+      # 남고 화면 위쪽에 안내 문구로 나온다.
       - name: 측정 완료 확인과 수집
         id: collect
         env:

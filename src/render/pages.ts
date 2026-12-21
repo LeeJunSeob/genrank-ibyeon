@@ -269,11 +269,13 @@ export function orderRows(card: Card): { label: string | null; value: string }[]
 
 function answerOrderTable(card: Card): string {
   const head = card.focus ? `${esc(card.focus)} 언급 순서` : '처음 인용한 도메인';
-  const rows = orderRows(card)
+  const list = orderRows(card);
+  const merged = list[0]?.label === null;
+  const rows = list
     .map((r) => (r.label === null ? `<tr><td colspan="2">${esc(r.value)}</td></tr>` : `<tr><th scope="row">${esc(r.label)}</th><td>${esc(r.value)}</td></tr>`))
     .join('');
   return `<div class="table-scroll"><table class="order-table">
-<caption>${card.focus ? '답변 안에서 브랜드가 나온 순서(GenRank 원값), 가장 흔한 순서와 다른 서비스부터' : '답변이 인용한 첫 도메인(GenRank 원값)'}</caption>
+<caption>${card.focus ? `답변 안에서 브랜드가 나온 순서(GenRank 원값)${merged ? '' : ', 가장 흔한 순서와 다른 서비스부터'}` : '답변이 인용한 첫 도메인(GenRank 원값)'}</caption>
 <thead><tr><th scope="col">서비스</th><th scope="col">${head}</th></tr></thead>
 <tbody>${rows}</tbody>
 </table></div>`;

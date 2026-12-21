@@ -238,3 +238,19 @@ test('중요도와 카드 고르기: 종류마다 한 장을 먼저 넣고 카�
   assert.ok(picked.some((s) => s.anomaly.kind === 'split'));
   assert.ok(picked[0].importance >= picked[1].importance);
 });
+
+test('카드 고르기: 종류별 상한을 지키고 후보가 있는 종류는 최소 장수를 먼저 넣는다', () => {
+  const mk = (kind: Anomaly['kind'], i: number, importance: number) =>
+    ({ anomaly: { kind, categoryKey: `${kind}-${i}`, sub: 'leader', entity: { slug: `e${i}` }, region: { slug: `r${i}` } } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
+  const scored = [
+    ...Array.from({ length: 10 }, (_, i) => mk('rank', i, 1 - i * 0.01)),
+    mk('split', 0, 0.2), mk('split', 1, 0.1),
+    mk('citation', 0, 0.15),
+  ];
+  const cards = { ...config.cards, max: 12, maxPerKind: { rank: 5, split: 3, regional: 3, citation: 3 }, minPerKind: 2 };
+  const picked = selectCards(scored, cards);
+  const count = (k: string) => picked.filter((s) => s.anomaly.kind === k).length;
+  assert.equal(count('rank'), 5);
+  assert.equal(count('split'), 2);
+  assert.equal(count('citation'), 1);
+});

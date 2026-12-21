@@ -447,7 +447,7 @@ export function aboutPage(site: Site): string {
 <li>변동 크기: 1위 교체는 ${c.score.leaderChangeBase}에 직전 1위가 연속으로 지킨 주마다 ${c.score.leaderTenureStep}를 더하고(최대 ${c.score.leaderTenureCap}주), 순위 변동은 움직인 계단 수를 ${c.score.moveDivisor}로 나눕니다. 분열은 비율 차이, 지역 이변은 전국 순위 차이, 출처 이동은 비중 변화(%p)를 ${c.score.citationShiftDivisor}로 나눈 값입니다.</li>
 <li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)를 로그로 눌러 ${c.score.interestFloor}에서 1 사이로 맞춘 값입니다.</li>
 <li>순위 높이: 1을 해당 브랜드 순위의 제곱근으로 나눈 값입니다. 특정 브랜드가 없는 카드는 ${c.score.rankHeightFallback}을 씁니다.</li>
-<li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 종류마다 중요도가 가장 높은 카드 한 장을 먼저 넣고 나머지를 중요도 순으로 채우며, 한 카테고리에서 ${c.cards.maxPerCategory}장을 넘기지 않습니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
+<li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 후보가 있는 종류는 중요도가 높은 카드를 ${c.cards.minPerKind}장까지 먼저 넣고 나머지를 중요도 순으로 채우며, 종류별 상한(${KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${c.cards.maxPerKind[k]}장`).join(', ')})과 한 카테고리 ${c.cards.maxPerCategory}장 상한을 지킵니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
 </ul>
 
 <h2>GenRank 원값과 자체 계산값</h2>

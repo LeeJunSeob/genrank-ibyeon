@@ -55,22 +55,27 @@ export function scoreAll(anomalies: Anomaly[], categories: Category[], cfg: Conf
   });
 }
 
-// 카드 고르기: 종류마다 가장 높은 것을 먼저 넣고, 나머지는 중요도 순으로 채운다.
-// 한 카테고리에서 maxPerCategory장을 넘기지 않는다.
+// 카드 고르기: 후보가 있는 종류마다 중요도가 높은 것을 minPerKind장까지 먼저 넣고,
+// 나머지는 중요도 순으로 채운다. 종류별 상한(maxPerKind)과 카테고리당 상한(maxPerCategory)을 지킨다.
 export function selectCards(scored: Scored[], c: Config['cards']): Scored[] {
   const sorted = [...scored].sort((a, b) => b.importance - a.importance || idOf(a).localeCompare(idOf(b)));
   const picked: Scored[] = [];
   const perCat = new Map<string, number>();
+  const perKind = new Map<string, number>();
   const take = (s: Scored): boolean => {
     if (picked.length >= c.max || picked.includes(s)) return false;
     const n = perCat.get(s.anomaly.categoryKey) ?? 0;
-    if (n >= c.maxPerCategory) return false;
+    const k = perKind.get(s.anomaly.kind) ?? 0;
+    if (n >= c.maxPerCategory || k >= c.maxPerKind[s.anomaly.kind]) return false;
     picked.push(s);
     perCat.set(s.anomaly.categoryKey, n + 1);
+    perKind.set(s.anomaly.kind, k + 1);
     return true;
   };
-  for (const kind of KIND_ORDER) {
-    for (const s of sorted) if (s.anomaly.kind === kind && take(s)) break;
+  for (let round = 0; round < c.minPerKind; round++) {
+    for (const kind of KIND_ORDER) {
+      for (const s of sorted) if (s.anomaly.kind === kind && take(s)) break;
+    }
   }
   for (const s of sorted) take(s);
   return picked.sort((a, b) => b.importance - a.importance || idOf(a).localeCompare(idOf(b)));

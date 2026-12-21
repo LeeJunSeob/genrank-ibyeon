@@ -93,6 +93,10 @@ export const config = {
     min: 8,
     max: 12,
     maxPerCategory: 2,
+    // 종류별 상한과 최소 장수. 후보가 있는 종류는 minPerKind장까지 먼저 넣는다.
+    // 순위 급변(1위 교체 포함)은 후보가 많아 상한을 둔다.
+    maxPerKind: { rank: 5, split: 3, regional: 3, citation: 3 },
+    minPerKind: 2,
     excerptChars: 140,
   },
 

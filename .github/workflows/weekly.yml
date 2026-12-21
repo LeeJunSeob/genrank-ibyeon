@@ -10,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: weekly-report
@@ -20,6 +18,8 @@ concurrency:
 jobs:
   collect-build:
     runs-on: ubuntu-latest
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
     steps:
       - uses: actions/checkout@v4
 
@@ -65,16 +65,11 @@ jobs:
       - name: 화면 만들기
         run: node src/cli/build.ts --source=data --out=dist
 
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-  deploy:
-    needs: collect-build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      # 만든 화면을 Vercel에 정적 사이트로 올린다. 키와 수집 원본은 올리지 않고 dist/만 보낸다.
+      # VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID는 저장소 비밀값에 둔다.
+      - name: Vercel 배포
+        if: env.VERCEL_TOKEN != ''
+        env:
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: npx --yes vercel@39 deploy dist --prod --yes --token "$VERCEL_TOKEN"

@@ -52,7 +52,7 @@ jobs:
           key: genrank-data-${{ github.run_id }}
 
       - name: 화면 만들기
-        run: node src/cli/build.ts --source=data --theme=a --out=dist
+        run: node src/cli/build.ts --source=data --out=dist
 
       - uses: actions/upload-pages-artifact@v3
         with:

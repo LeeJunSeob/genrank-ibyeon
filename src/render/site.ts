@@ -7,7 +7,7 @@ import { loadWeek } from '../data/load.ts';
 import { buildReport, leaderChanges } from '../detect/index.ts';
 import type { Store } from '../store/store.ts';
 import { aboutPage, archivePage, cardPage, reportPage, type Site, type WeekBuild } from './pages.ts';
-import { themeCss, type ThemeId } from './theme.ts';
+import { siteCss } from './style.ts';
 
 const ASSET_DIR = join(dirname(fileURLToPath(import.meta.url)), 'assets');
 
@@ -31,7 +31,6 @@ export function prepareSite(store: Store, cfg: Config): Site {
     status: store.status(),
     weeks,
     latest: weeks[weeks.length - 1] ?? null,
-    theme: 'a',
   };
 }
 
@@ -41,11 +40,10 @@ function write(out: string, rel: string, content: string): void {
   writeFileSync(p, content, 'utf8');
 }
 
-export function writeSite(base: Site, out: string, theme: ThemeId): { pages: number } {
-  const site: Site = { ...base, theme };
+export function writeSite(site: Site, out: string): { pages: number } {
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'assets'), { recursive: true });
-  write(out, 'assets/style.css', themeCss(theme));
+  write(out, 'assets/style.css', siteCss());
   copyFileSync(join(ASSET_DIR, 'app.js'), join(out, 'assets', 'app.js'));
   write(out, '.nojekyll', '');
 

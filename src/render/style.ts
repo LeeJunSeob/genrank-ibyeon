@@ -1,88 +1,21 @@
-// 시각 시안 세 가지. 같은 HTML에 CSS 변수와 몇 가지 배치 규칙만 바꿔 입힌다.
-// a 보고서형, b 신문 지면형, c 데이터 저널리즘형
+// 화면 스타일. 보고서형 한 가지로, 흰 바탕에 회색 단계와 주색 하나, 고딕 서체를 쓴다.
+// 색과 서체는 :root 변수에 모았다.
 
-export type ThemeId = 'a' | 'b' | 'c';
-
-export const THEMES: Record<ThemeId, { name: string; vars: string; extra: string }> = {
-  a: {
-    name: '보고서형',
-    vars: `
+export function siteCss(): string {
+  return `:root {
   --bg: #ffffff; --ink: #1a1d21; --ink-2: #3b434c; --muted: #636b74;
   --rule: #d5dadf; --rule-strong: #1a1d21; --accent: #1f4d8c;
   --line-muted: #b8bfc7; --bar-muted: #b8bfc7; --bar-prev: #e3e6e9; --head-bg: #eef1f4;
   --font-body: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
   --font-head: var(--font-body);
-  --measure: 760px;`,
-    extra: `
+  --measure: 760px;
+}
+${BASE_CSS}
+
 @media (min-width: 760px) {
   .card { display: grid; grid-template-columns: minmax(0, 1fr) 300px; column-gap: 24px; }
   .card .mini { grid-column: 2; grid-row: 1 / span 4; align-self: start; margin-top: 4px; }
-}`,
-  },
-  b: {
-    name: '신문 1면형',
-    vars: `
-  --bg: #ffffff; --ink: #111111; --ink-2: #333333; --muted: #5f5f5f;
-  --rule: #c9c9c9; --rule-strong: #111111; --accent: #a61e1b;
-  --line-muted: #b5b5b5; --bar-muted: #9a9a9a; --bar-prev: #dddddd; --head-bg: #ececec;
-  --font-body: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
-  --font-head: "Noto Serif KR", "Nanum Myeongjo", "AppleMyungjo", "Batang", serif;
-  --measure: 1120px;`,
-    extra: `
-.site-head { border-bottom: 3px double var(--rule-strong); }
-.site-title { font-size: 1.3rem; letter-spacing: -0.01em; }
-h1 { font-size: 1.5rem; }
-.front .card { border-top: 1px solid var(--rule); padding: 10px 0 12px; }
-.front .lead { border-top: 2px solid var(--rule-strong); padding: 12px 0 18px; }
-.front .lead h2 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 0.35em; }
-.front .lead .body { color: var(--ink); }
-.lead-chart { margin: 8px 0 10px; }
-.lead-chart svg { width: 100%; height: auto; display: block; }
-.front .brief h2 { font-size: 1.02rem; line-height: 1.4; margin: 0 0 0.15em; }
-.front .brief .dek { margin: 0; color: var(--ink-2); font-size: 0.9rem; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.front .brief .key { margin: 0.15em 0 0; font-size: 0.88rem; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
-.front .brief .src { font-size: 0.78rem; }
-@media (min-width: 900px) {
-  .front { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 32px; }
-  .front .lead { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 520px; column-gap: 32px; }
-  .front .lead .lead-chart { grid-column: 2; grid-row: 1 / span 4; margin-top: 0; }
-  .front .lead h2 { font-size: 2rem; }
-  .front .brief:not(:nth-child(3n+2)) { border-left: 1px solid var(--rule); padding-left: 16px; margin-left: -16px; }
-}`,
-  },
-  c: {
-    name: '데이터 저널리즘형',
-    vars: `
-  --bg: #ffffff; --ink: #1c2126; --ink-2: #3a424b; --muted: #5d6670;
-  --rule: #dfe3e7; --rule-strong: #1c2126; --accent: #00708c;
-  --line-muted: #c3c9cf; --bar-muted: #c3c9cf; --bar-prev: #e6e9ec; --head-bg: #edf1f3;
-  --font-body: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
-  --font-head: var(--font-body);
-  --measure: 1060px;`,
-    extra: `
-.shape-legend { font-size: 0.8rem; line-height: 1.5; color: var(--muted); margin: 6px 0 10px; }
-.cards.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-.cards.grid .card { border-top: 0; padding: 0; }
-.tile-link { display: block; text-decoration: none; color: var(--ink); }
-.thumb { display: block; border-top: 1px solid var(--rule-strong); padding-top: 6px; }
-.thumb svg { width: 100%; height: auto; display: block; }
-.thumb-svg { font-size: 11px; }
-.tile h2 { font-size: 0.92rem; line-height: 1.35; margin: 6px 0 2px; }
-.tile-link:hover h2 { text-decoration: underline; }
-.tile .src { font-size: 0.74rem; line-height: 1.4; }
-@media (min-width: 720px) { .cards.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 24px; } }
-@media (min-width: 1000px) { .cards.grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.detail-figure svg { max-width: 100%; }`,
-  },
-};
-
-export function themeCss(id: ThemeId): string {
-  const t = THEMES[id];
-  return `/* 시안 ${id}: ${t.name} */
-:root {${t.vars}
 }
-${BASE_CSS}
-${t.extra}
 `;
 }
 

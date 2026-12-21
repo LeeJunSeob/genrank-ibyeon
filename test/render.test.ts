@@ -11,6 +11,7 @@ import { Store } from '../src/store/store.ts';
 import { excerptAround } from '../src/cards/excerpt.ts';
 import { josa } from '../src/util/korean.ts';
 import { parseDotenv } from '../src/util/env.ts';
+import { surfaceLabel, withModel } from '../src/util/surface.ts';
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
@@ -191,6 +192,16 @@ test('언급 순서 표: 순서가 모두 같으면 한 줄로 합치고, 다르
   assert.equal(rows[1].value, 'AI 답변 없음');
   // 데이팅 앱 예시: 대부분 나오지 않고 ChatGPT 3번째, Claude 4번째라 ChatGPT가 맨 앞
   const diff = orderRows(card);
-  assert.equal(diff[0].label, 'ChatGPT');
+  assert.equal(diff[0].label, 'ChatGPT(GPT-6 Luna)');
   assert.equal(diff.length, card.answers.length);
+});
+
+test('AI 서비스 표기: 표기표에 있으면 서비스 이름, 없으면 API name을 쓰고 상세에는 모델 이름을 괄호로 붙인다', () => {
+  const labels = config.site.surfaceLabels;
+  assert.equal(surfaceLabel('serpapi/naver-ai-mode', 'Naver AI Tab', labels), '네이버 AI탭');
+  assert.equal(surfaceLabel('newco/new-model', 'New Model 1', labels), 'New Model 1');
+  assert.equal(withModel('Claude', 'Claude Haiku 5.5'), 'Claude(Claude Haiku 5.5)');
+  const card = site.latest!.cards.find((c) => c.kind === 'split')!;
+  assert.ok(!/Naver AI|Google AI Overviews|GPT-6/.test(card.title + card.body));
+  assert.ok(cardPage(site, card).includes('네이버 AI 브리핑(Naver AI Briefing)'));
 });

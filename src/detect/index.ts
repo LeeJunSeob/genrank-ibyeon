@@ -25,7 +25,7 @@ export function detectAll(data: WeekData, cfg: Config): Anomaly[] {
   for (const key of detailedKeys(data)) {
     const d = data.category(key);
     out.push(...detectRankShift({ rankings: d.rankings, history: d.history, cfg: cfg.detect }));
-    out.push(...detectServiceSplit(d.matrix, cfg.detect, data.week));
+    out.push(...detectServiceSplit(d.matrix, cfg.detect, data.week, cfg.site.surfaceLabels));
     out.push(...detectCitationShift(d.citations, d.citationsPrev, cfg.detect));
   }
   for (const [leafKey, pairs] of regionalPairsByLeaf(data)) {

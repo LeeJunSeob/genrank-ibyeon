@@ -17,6 +17,7 @@ import { KIND_LABEL, type Anomaly, type AnomalyKind, type Scored } from '../dete
 import { fillTemplate } from '../util/html.ts';
 import { formatInt, formatPct, formatPt } from '../util/korean.ts';
 import { excerptAround } from './excerpt.ts';
+import { surfaceLabel, withModel } from '../util/surface.ts';
 import { citationText, rankText, regionalText, splitText, TYPE_LABEL, type Text } from './templates.ts';
 
 export type Origin = 'genrank' | 'calc' | 'estimate';
@@ -44,7 +45,9 @@ export type BarsSpec = {
 export type ChartSpec = RankLineSpec | BarsSpec;
 
 export type AnswerQuote = {
+  // 서비스 이름(표기표)과 API가 준 모델 이름
   model: string;
+  modelName: string;
   status: string;
   text: string;
   found: boolean;
@@ -121,13 +124,14 @@ export function serviceBarsSpec(
   matrix: CategoryMatrixResponse | null,
   entityId: string | null,
   minTrials: number,
+  labels: Record<string, string>,
   focusModels: string[] = [],
 ): BarsSpec | null {
   if (!matrix) return null;
   const i = entityId ? matrix.rows.findIndex((r) => r.id === entityId) : 0;
   if (i < 0 || !matrix.rows[i]) return null;
   const row = matrix.rows[i];
-  const rates = surfaceRates(matrix, i, minTrials);
+  const rates = surfaceRates(matrix, i, minTrials, labels);
   return {
     type: 'bars',
     title: `${row.name}의 AI 서비스별 언급 비율`,
@@ -238,8 +242,8 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
     }
     case 'split':
       return [
-        { label: `${a.high.name} 언급 수 / 답변 수`, value: `${formatInt(a.high.mentions)} / ${formatInt(a.high.trials)}`, origin: 'genrank' },
-        { label: `${a.low.name} 언급 수 / 답변 수`, value: `${formatInt(a.low.mentions)} / ${formatInt(a.low.trials)}`, origin: 'genrank' },
+        { label: `${withModel(a.high.name, a.high.model)} 언급 수`, value: `${formatInt(a.high.trials)}회 중 ${formatInt(a.high.mentions)}회`, origin: 'genrank' },
+        { label: `${withModel(a.low.name, a.low.model)} 언급 수`, value: `${formatInt(a.low.trials)}회 중 ${formatInt(a.low.mentions)}회`, origin: 'genrank' },
         { label: `${a.high.name} 언급 비율`, value: formatPct(a.high.rate ?? 0), origin: 'calc' },
         { label: `${a.low.name} 언급 비율`, value: formatPct(a.low.rate ?? 0), origin: 'calc' },
         { label: '두 서비스의 차이', value: formatPt(a.gap), origin: 'calc' },
@@ -287,7 +291,7 @@ function pickQuestionSlug(a: Anomaly, data: WeekData): string | null {
   return qs.find((q) => data.question(q.slug) !== null)?.slug ?? null;
 }
 
-function answersFor(result: QuestionResultsResponse, data: WeekData, name: string | null, maxChars: number): AnswerQuote[] {
+function answersFor(result: QuestionResultsResponse, data: WeekData, name: string | null, maxChars: number, labels: Record<string, string>): AnswerQuote[] {
   const weight = new Map((data.models?.models ?? result.models).map((m) => [m.model_id, m.weight]));
   const label = new Map([...(data.models?.models ?? []), ...result.models].map((m) => [m.model_id, m.name]));
   return [...result.responses]
@@ -295,7 +299,8 @@ function answersFor(result: QuestionResultsResponse, data: WeekData, name: strin
     .map((r) => {
       const ex = r.status === 'ok' ? excerptAround(r.response_text, name, maxChars) : { text: '', found: false };
       return {
-        model: label.get(r.model_id) ?? r.model_id,
+        model: surfaceLabel(r.model_id, label.get(r.model_id), labels),
+        modelName: label.get(r.model_id) ?? r.model_id,
         status: r.status,
         text: ex.text,
         found: ex.found,
@@ -316,6 +321,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
   const hasCalc = facts.some((f) => f.origin !== 'genrank' && !f.label.startsWith('중요도'));
   const continuity = cfg.detect.methodologyContinuity;
   const minTrials = cfg.detect.split.minTrials;
+  const labels = cfg.site.surfaceLabels;
 
   let primary: ChartSpec | null = null;
   const related: ChartSpec[] = [];
@@ -323,12 +329,12 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
 
   if (a.kind === 'rank') {
     primary = rankLineSpec(d.history, [a.entity.id, a.displaced?.id ?? ''], catName, continuity);
-    const bars = serviceBarsSpec(d.matrix, a.entity.id, minTrials);
+    const bars = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels);
     if (bars) related.push(bars);
     const cit = citationBarsSpec(d.citations, d.citationsPrev);
     if (cit) related.push(cit);
   } else if (a.kind === 'split') {
-    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, [a.high.model_id, a.low.model_id]);
+    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, [a.high.model_id, a.low.model_id]);
     const line = rankLineSpec(d.history, [a.entity.id], catName, continuity);
     if (line) related.push(line);
     const cit = citationBarsSpec(d.citations, d.citationsPrev);
@@ -378,7 +384,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
           regional: result.question.region_id !== null,
         }
       : null,
-    answers: result ? answersFor(result, data, focusName(a), cfg.cards.excerptChars) : [],
+    answers: result ? answersFor(result, data, focusName(a), cfg.cards.excerptChars, labels) : [],
     focus: focusName(a),
     categoryUrl: fillTemplate(cfg.site.categoryPageUrl, { key: a.categoryKey }),
   };

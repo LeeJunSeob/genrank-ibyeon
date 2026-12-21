@@ -38,7 +38,9 @@ export type RankAnomaly = {
 
 export type SurfaceRate = {
   model_id: string;
+  // 화면용 서비스 이름(표기표)과 API가 준 모델 이름
   name: string;
+  model: string;
   mentions: number;
   trials: number;
   // mentions / trials, 자체 계산값. 시도 수가 기준보다 적으면 null

@@ -5,6 +5,7 @@ import type { WeekData } from '../data/load.ts';
 import { KIND_LABEL, KIND_ORDER, KIND_SHORT } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
 import { esc } from '../util/html.ts';
+import { withModel } from '../util/surface.ts';
 import { formatInt, formatPct } from '../util/korean.ts';
 import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
 import { barsSvg, rankLineSvg } from './svg.ts';
@@ -278,10 +279,10 @@ export function orderRows(card: Card): { label: string | null; value: string }[]
     const distance = (a: AnswerQuote) => (focus && modeAnswer ? Math.abs(pos(a) - pos(modeAnswer)) : valueOf(a) === mode ? 0 : 1);
     const sorted = ok.map((a, i) => ({ a, i })).sort((x, y) => distance(y.a) - distance(x.a) || x.i - y.i);
     for (const { a } of sorted) {
-      rows.push({ label: a.model, value: focus && a.focusRank !== null ? `${valueOf(a)}(${a.entityCount}곳 가운데)` : valueOf(a) });
+      rows.push({ label: withModel(a.model, a.modelName), value: focus && a.focusRank !== null ? `${valueOf(a)}(${a.entityCount}곳 가운데)` : valueOf(a) });
     }
   }
-  for (const a of others) rows.push({ label: a.model, value: a.status === 'empty' ? 'AI 답변 없음' : '수집 실패' });
+  for (const a of others) rows.push({ label: withModel(a.model, a.modelName), value: a.status === 'empty' ? 'AI 답변 없음' : '수집 실패' });
   return rows;
 }
 
@@ -318,7 +319,7 @@ function answerItem(card: Card, a: AnswerQuote, i: number): string {
       ? `<button type="button" class="expand-btn" aria-expanded="false" aria-controls="${id}" hidden>발췌 펼치기</button>`
       : '';
   const cites = a.citations.length ? `<p class="cites">인용 도메인: ${a.citations.map(esc).join(', ')}</p>` : '';
-  return `<li><h3>${esc(a.model)}</h3><p class="excerpt${a.status === 'ok' ? ' clamp' : ''}" id="${id}">${body}</p>${toggle}${cites}</li>`;
+  return `<li><h3>${esc(withModel(a.model, a.modelName))}</h3><p class="excerpt${a.status === 'ok' ? ' clamp' : ''}" id="${id}">${body}</p>${toggle}${cites}</li>`;
 }
 
 export function cardPage(site: Site, card: Card): string {

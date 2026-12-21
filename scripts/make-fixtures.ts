@@ -53,18 +53,21 @@ function rng(seed: string): () => number {
   };
 }
 
+// 실제 /models처럼 name은 모델 이름(영어)으로 둔다. 화면은 config.site.surfaceLabels로 서비스 이름을 쓴다.
 const MODELS: ModelsResponse['models'] = [
-  { model_id: 'openai/gpt-5.6-luna', name: 'ChatGPT', provider: 'OpenAI', weight: 0.24, effective_from: '2026-12-06', web_search: true, collection: 'api' },
-  { model_id: 'naver/ai-briefing', name: '네이버 AI 브리핑', provider: 'NAVER', weight: 0.2, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
-  { model_id: 'google/ai-overviews', name: '구글 AI 개요', provider: 'Google', weight: 0.16, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
-  { model_id: 'google/gemini', name: 'Gemini', provider: 'Google', weight: 0.14, effective_from: '2026-12-06', web_search: true, collection: 'api' },
-  { model_id: 'naver/ai-tab', name: '네이버 AI탭', provider: 'NAVER', weight: 0.13, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
-  { model_id: 'anthropic/claude', name: 'Claude', provider: 'Anthropic', weight: 0.13, effective_from: '2026-12-06', web_search: true, collection: 'api' },
+  { model_id: 'openai/gpt-6-luna', name: 'GPT-6 Luna', provider: 'OpenAI', weight: 0.25, effective_from: '2026-12-06', web_search: true, collection: 'api' },
+  { model_id: 'serpapi/naver-ai-overview', name: 'Naver AI Briefing', provider: 'NAVER', weight: 0.23, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
+  { model_id: 'anthropic/claude-haiku-5.5', name: 'Claude Haiku 5.5', provider: 'Anthropic', weight: 0.19, effective_from: '2026-12-06', web_search: true, collection: 'api' },
+  { model_id: 'google/gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash-Lite', provider: 'Google', weight: 0.16, effective_from: '2026-12-06', web_search: true, collection: 'api' },
+  { model_id: 'serpapi/google-ai-overview', name: 'Google AI Overviews', provider: 'Google', weight: 0.09, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
+  { model_id: 'serpapi/naver-ai-mode', name: 'Naver AI Tab', provider: 'NAVER', weight: 0.08, effective_from: '2026-12-06', web_search: true, collection: 'serp' },
 ];
-const M = Object.fromEntries(MODELS.map((m) => [m.name, m.model_id]));
+// 생성기 안에서 서비스별 성향(factor)을 적을 때 쓰는 이름
+const KO = config.site.surfaceLabels;
+const M = Object.fromEntries(MODELS.map((m) => [KO[m.model_id], m.model_id]));
 // 서비스별로 질문에 AI 답변을 보인 비율(가상)
 const AVAIL: Record<string, number> = {
-  'openai/gpt-5.6-luna': 1, 'naver/ai-briefing': 0.72, 'google/ai-overviews': 0.8, 'google/gemini': 1, 'naver/ai-tab': 0.9, 'anthropic/claude': 1,
+  'openai/gpt-6-luna': 1, 'serpapi/naver-ai-overview': 0.72, 'anthropic/claude-haiku-5.5': 1, 'google/gemini-3.5-flash-lite': 1, 'serpapi/google-ai-overview': 0.8, 'serpapi/naver-ai-mode': 0.9,
 };
 
 type Brand = [name: string, slug: string];
@@ -272,7 +275,7 @@ function matrixFor(c: CatDef, week: string): CategoryMatrixResponse {
     rows: rows.map((r) => {
       const cells = MODELS.map((m) => {
         const trials = trialsFor(c, m.model_id);
-        const mentions = Math.min(trials, Math.round(trials * baseRate(r.rank) * factor(c, r.name, m.name)));
+        const mentions = Math.min(trials, Math.round(trials * baseRate(r.rank) * factor(c, r.name, KO[m.model_id])));
         return { model_id: m.model_id, trials, mentions };
       });
       return {
@@ -425,7 +428,7 @@ function nationalResults(c: CatDef, week: string): QuestionResultsResponse {
   const prof = profileFor(c, t);
   const responses = MODELS.map((m) => {
     const ordered = top
-      .map((b) => ({ b, v: baseRate(b.rank) * factor(c, b.name, m.name) }))
+      .map((b) => ({ b, v: baseRate(b.rank) * factor(c, b.name, KO[m.model_id]) }))
       .sort((x, y) => y.v - x.v)
       .slice(0, 4)
       .filter((x) => x.v >= 0.12)
@@ -456,7 +459,7 @@ function nationalResults(c: CatDef, week: string): QuestionResultsResponse {
       to_week: week,
       cells: top.slice(0, 5).flatMap((b) =>
         MODELS.map((m) => {
-          const mentions = Math.min(4, Math.round(4 * baseRate(b.rank) * factor(c, b.name, m.name)));
+          const mentions = Math.min(4, Math.round(4 * baseRate(b.rank) * factor(c, b.name, KO[m.model_id])));
           return { model_id: m.model_id, trials: 4, mentions, mean_rank: mentions ? Math.round((1 + b.rank * 0.4) * 10) / 10 : null, cited: null, entity_id: b.id };
         }),
       ),

@@ -102,6 +102,16 @@ export const config = {
 
   site: {
     title: 'AI 추천 이변 노트',
+    // AI 서비스 표기표(model_id 기준). /models의 name은 모델 이름(영어)이라 화면에는 서비스 이름을 쓴다.
+    // 표기표에 없는 새 model_id는 API name을 그대로 쓴다.
+    surfaceLabels: {
+      'openai/gpt-6-luna': 'ChatGPT',
+      'serpapi/naver-ai-overview': '네이버 AI 브리핑',
+      'anthropic/claude-haiku-5.5': 'Claude',
+      'google/gemini-3.5-flash-lite': 'Gemini',
+      'serpapi/google-ai-overview': '구글 AI 개요',
+      'serpapi/naver-ai-mode': '네이버 AI탭',
+    } as Record<string, string>,
     // GenRank.com 카테고리 페이지 주소 틀(원 공고에서 확인한 형식). 질문 페이지 주소 규칙은 확인되지 않아 두지 않는다.
     categoryPageUrl: 'https://www.genrank.com/ko-kr/c/{key}',
     methodologyUrl: 'https://www.genrank.com/methodology?hl=ko',

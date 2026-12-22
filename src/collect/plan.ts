@@ -9,6 +9,7 @@ import type {
   RunsResponse,
 } from '../api/types.ts';
 import type { Config } from '../config.ts';
+import type { Scored } from '../detect/types.ts';
 
 export type RunState = { completed: Run | null; inProgress: Run | null };
 
@@ -135,6 +136,19 @@ export function pickRegionalPairs(regions: Region[], targets: string[], c: Confi
         out.push({ leaf: q.leaf, region: p.region, slug: `${q.leaf}--${p.region.slug}` });
       }
     }
+  }
+  return out;
+}
+
+// 답변 원문을 받을 카테고리: 고른 카드(picked)의 카테고리를 먼저, 나머지 후보 카테고리를 중요도 순으로 채워 limit개.
+// 지역 이변 카드는 그 지역 질문의 답변을 이미 받으므로 뺀다. 카드 순서가 바뀌어도(답변 유무 보정) 들어올 후보까지 미리 받는다.
+export function cardQuestionKeys(all: Scored[], picked: Scored[], limit: number): string[] {
+  const byImportance = (list: Scored[]) => [...list].sort((a, b) => b.importance - a.importance);
+  const out: string[] = [];
+  for (const s of [...byImportance(picked), ...byImportance(all)]) {
+    if (out.length >= limit) break;
+    if (s.anomaly.kind === 'regional' || out.includes(s.anomaly.categoryKey)) continue;
+    out.push(s.anomaly.categoryKey);
   }
   return out;
 }

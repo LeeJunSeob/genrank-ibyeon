@@ -1,5 +1,6 @@
 import type { Region } from '../api/types.ts';
 import type { Config } from '../config.ts';
+import { hasAnswerEvidence } from '../data/answers.ts';
 import { detailedKeys, type WeekData } from '../data/load.ts';
 import { detectCitationShift } from './citationShift.ts';
 import { detectRankShift } from './rankShift.ts';
@@ -46,10 +47,14 @@ export function detectAll(data: WeekData, cfg: Config): Anomaly[] {
 
 export type WeekReport = { all: Scored[]; cards: Scored[] };
 
-export function buildReport(data: WeekData, cfg: Config): WeekReport {
+// preferAnswers: 답변 원문을 발췌할 수 없는 후보는 고르는 순서에서 중요도에 cards.noAnswerWeight를 곱해 뒤로 미룬다.
+// 수집 단계는 답변을 받을 카테고리를 정하려고 이 보정 없이 고른다.
+export function buildReport(data: WeekData, cfg: Config, opts: { preferAnswers?: boolean } = {}): WeekReport {
   const anomalies = detectAll(data, cfg);
   const all = scoreAll(anomalies, data.categories?.categories ?? [], cfg);
-  return { all, cards: selectCards(all, cfg.cards) };
+  const prefer = opts.preferAnswers ?? true;
+  const weight = (s: Scored) => (!prefer || hasAnswerEvidence(s.anomaly, data) ? 1 : cfg.cards.noAnswerWeight);
+  return { all, cards: selectCards(all, cfg.cards, weight) };
 }
 
 // 지난주 저장분과 견줘 1위가 바뀐 카테고리(/categories의 leaders, GenRank 원값 대조)

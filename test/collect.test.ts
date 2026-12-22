@@ -8,8 +8,11 @@ import { DailyBudget, type Clock } from '../src/api/limiter.ts';
 import { collect } from '../src/collect/collect.ts';
 import { extendHistory, pickRegionalPairs, runState, selectTargets } from '../src/collect/plan.ts';
 import { config } from '../src/config.ts';
+import { loadWeek } from '../src/data/load.ts';
+import { buildReport } from '../src/detect/index.ts';
+import { buildCard } from '../src/cards/build.ts';
 import { Store, rel, type Stored } from '../src/store/store.ts';
-import type { CategoriesResponse, CategoryHistoryResponse, CategoryRankingsResponse, RegionsResponse, RunsResponse } from '../src/api/types.ts';
+import type { CategoriesResponse, CategoryHistoryResponse, CategoryRankingsResponse, QuestionResultsResponse, RegionsResponse, RunsResponse } from '../src/api/types.ts';
 
 const FIX = 'fixtures';
 const WEEK = '2026-12-13';
@@ -22,7 +25,7 @@ function walk(dir: string): string[] {
 }
 
 // 예시 데이터를 응답으로 돌려주는 가짜 API. 요청한 경로와 인자를 기록한다.
-function fakeApi() {
+function fakeApi(overrides: Map<string, unknown> = new Map()) {
   const index = new Map<string, unknown>();
   for (const f of walk(join(FIX, 'weeks', WEEK))) {
     if (!f.endsWith('.json') || f.endsWith('manifest.json')) continue;
@@ -32,6 +35,7 @@ function fakeApi() {
   }
   const status = JSON.parse(readFileSync(join(FIX, 'status.json'), 'utf8')) as { runs: RunsResponse };
   index.set(requestKey('/runs', { language: 'ko', weeks: '4' }), status.runs);
+  for (const [k, v] of overrides) index.set(k, v);
   const calls: string[] = [];
   const impl = (async (url: string) => {
     const u = new URL(url);
@@ -182,4 +186,33 @@ test('지역 질문 고르기: 한 업종이 질문 상한을 다 쓰지 않게 
   for (const p of pairs) per.set(p.leaf, (per.get(p.leaf) ?? 0) + 1);
   assert.equal(pairs.length, 6);
   assert.ok([...per.values()].every((n) => n <= 2), JSON.stringify([...per]));
+});
+
+test('답변 원문: 고른 카드의 카테고리는 모두 받고, 대표 질문 답변이 비면 다음 질문을 받으며 호출 수는 카드 수에 비례한다', async () => {
+  const read = <T>(r: string) => (JSON.parse(readFileSync(join(FIX, 'weeks', WEEK, r), 'utf8')) as Stored<T>).body;
+  const best = read<QuestionResultsResponse>(rel.questionResults('apps-dating-best'));
+  const overrides = new Map<string, unknown>([
+    // 대표 질문은 모든 서비스가 실패한 주로 만들고, 둘째 질문에만 답변을 둔다
+    [requestKey('/questions/apps-dating-best/results', { language: 'ko' }), { ...best, responses: best.responses.map((x) => ({ ...x, status: 'failed', response_text: '' })) }],
+    [requestKey('/questions/apps-dating-choose/results', { language: 'ko' }), { ...best, question: { ...best.question, slug: 'apps-dating-choose' } }],
+  ]);
+  const { store, dir } = tempStore(true);
+  const { api, promise } = run(store, 2000, fakeApi(overrides));
+  assert.equal((await promise).state, 'complete');
+  const m = store.manifest(WEEK)!;
+  assert.equal(m.cardQuestions['apps-dating'], 'apps-dating-choose');
+
+  const data = loadWeek(store, WEEK);
+  const pure = buildReport(data, config, { preferAnswers: false });
+  for (const s of pure.cards.filter((x) => x.anomaly.kind !== 'regional')) {
+    assert.ok(m.cardQuestions[s.anomaly.categoryKey], `${s.anomaly.categoryKey} 카드의 답변을 받지 않았습니다`);
+  }
+  const cards = buildReport(data, config).cards.map((s) => buildCard(s, data, config));
+  assert.ok(cards.every((c) => c.answers.some((a) => a.status === 'ok' && a.text.length > 0)), '답변 발췌가 빠진 카드가 있습니다');
+
+  const cardPhase = api.calls.filter((k) => /^\/categories\/[^/]+\/questions|^\/questions\/(?!.*--)/.test(k));
+  const bound = config.cards.max * config.collect.cardQuestionsPerCard * (1 + config.collect.cardQuestionTries);
+  assert.ok(cardPhase.length > 0);
+  assert.ok(cardPhase.length <= bound, `답변 단계 호출 ${cardPhase.length}건이 상한 ${bound}건을 넘었습니다`);
+  rmSync(dir, { recursive: true, force: true });
 });

@@ -430,6 +430,7 @@ export function aboutPage(site: Site): string {
 <li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 <code>/categories</code> 응답으로 받아 지난주 저장분과 대조합니다.</li>
 <li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고르고 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
 <li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 업종, ${c.collect.regionalQuestionLimit}개 질문을 받고, 한 업종이 질문을 다 쓰지 않도록 업종마다 나눠 받습니다.</li>
+<li>답변 원문은 카드를 고른 뒤 받습니다. 고른 카드의 카테고리를 먼저, 나머지 후보 카테고리를 중요도 순으로 채워 최대 ${formatInt(c.cards.max * c.collect.cardQuestionsPerCard)}개(카드 최대 장수의 ${c.collect.cardQuestionsPerCard}배, 예시 초기값, 조정 가능) 카테고리의 대표 질문 답변을 받고, 대표 질문의 답변이 모두 비었으면 다음 질문을 받습니다(카테고리마다 질문 ${c.collect.cardQuestionTries}개까지).</li>
 <li>세부 대상에 들지 않은 카테고리는 1위 대조만 하므로 그 밖의 변화는 카드에 나오지 않습니다.</li>
 </ul>
 
@@ -453,6 +454,7 @@ export function aboutPage(site: Site): string {
 <li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)를 로그로 눌러 ${c.score.interestFloor}에서 1 사이로 맞춘 값입니다.</li>
 <li>순위 높이: 1을 해당 브랜드 순위의 제곱근으로 나눈 값입니다. 특정 브랜드가 없는 카드는 ${c.score.rankHeightFallback}을 씁니다.</li>
 <li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 후보가 있는 종류는 중요도가 높은 카드를 ${c.cards.minPerKind}장까지 먼저 넣고 나머지를 중요도 순으로 채우며, 종류별 상한(${KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${c.cards.maxPerKind[k]}장`).join(', ')})과 한 카테고리 ${c.cards.maxPerCategory}장 상한을 지킵니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
+<li>답변 원문은 숫자 변화의 근거이므로, 발췌할 답변이 없는 후보는 카드를 고르는 순서에서만 중요도에 ${c.cards.noAnswerWeight}를 곱해 뒤로 미룹니다(예시 초기값, 조정 가능). 카드에 적는 중요도와 카드 순서는 원래 값을 씁니다.</li>
 </ul>
 
 <h2>GenRank 원값과 자체 계산값</h2>

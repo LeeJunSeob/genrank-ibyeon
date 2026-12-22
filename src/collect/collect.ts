@@ -7,16 +7,18 @@ import type {
   CategoryHistoryResponse,
   CategoryQuestionsResponse,
   CategoryRankingsResponse,
+  QuestionResultsResponse,
   RegionsResponse,
   RunsResponse,
   Week,
 } from '../api/types.ts';
 import type { Config } from '../config.ts';
+import { hasAnswerText } from '../data/answers.ts';
 import { loadWeek } from '../data/load.ts';
 import { buildReport } from '../detect/index.ts';
 import { rel, type Manifest, type Store } from '../store/store.ts';
 import { addWeeks } from '../util/week.ts';
-import { extendHistory, pickRegionalPairs, runState, selectTargets } from './plan.ts';
+import { cardQuestionKeys, extendHistory, pickRegionalPairs, runState, selectTargets } from './plan.ts';
 
 export type CollectResult =
   | { state: 'no-completed-week' }
@@ -160,18 +162,26 @@ export async function collect(d: Deps): Promise<CollectResult> {
     }
 
     // 카드 후보 카테고리만 질문 목록과 대표 질문의 답변 원문을 받는다.
-    const report = buildReport(loadWeek(store, week), cfg);
-    const candidateKeys = [...new Set(report.all.filter((s) => s.anomaly.kind !== 'regional').map((s) => s.anomaly.categoryKey))].slice(
-      0,
-      c.cardQuestionCandidates,
-    );
+    // 답변 유무 보정 없이 고른 카드의 카테고리를 먼저 받아, 고른 카드에 답변 발췌가 빠지지 않게 한다.
+    const report = buildReport(loadWeek(store, week), cfg, { preferAnswers: false });
+    const candidateKeys = cardQuestionKeys(report.all, report.cards, cfg.cards.max * c.cardQuestionsPerCard);
     for (const key of candidateKeys) {
       const qs = await fetchOnce<CategoryQuestionsResponse>(rel.questions(key), `/categories/${key}/questions`, { limit: c.categoryQuestionsLimit });
-      const top = [...(qs?.questions ?? [])].filter((q) => q.status === 'active' && q.region_id === null).sort((a, b) => b.rank.score - a.rank.score)[0];
-      if (!top) continue;
-      const got = await fetchOnce(rel.questionResults(top.slug), `/questions/${top.slug}/results`);
-      if (got) m.cardQuestions[key] = top.slug;
+      const ranked = [...(qs?.questions ?? [])].filter((q) => q.status === 'active' && q.region_id === null).sort((a, b) => b.rank.score - a.rank.score);
+      // 대표 질문의 답변이 모두 비었으면(실패, 빈 응답) 다음 질문을 받는다. 질문 수는 cardQuestionTries까지.
+      let firstGot: string | null = null;
+      for (const q of ranked.slice(0, c.cardQuestionTries)) {
+        const got = await fetchOnce<QuestionResultsResponse>(rel.questionResults(q.slug), `/questions/${q.slug}/results`);
+        if (!got) continue;
+        firstGot ??= q.slug;
+        if (hasAnswerText(got)) {
+          firstGot = q.slug;
+          break;
+        }
+      }
+      if (firstGot) m.cardQuestions[key] = firstGot;
     }
+    save();
 
     m.status = 'complete';
     m.finishedAt = nowIso();

@@ -30,8 +30,11 @@ export const config = {
     // 지역 질문을 받을 업종(leaf) 수와 지역 질문 총수
     regionalLeafLimit: 8,
     regionalQuestionLimit: 40,
-    // 카드 후보 가운데 답변 원문을 받을 카테고리 수
-    cardQuestionCandidates: 24,
+    // 답변 원문을 받을 카테고리 수 = 카드 최대 장수(cards.max) x 이 값. 고른 카드의 카테고리를 먼저, 나머지는 중요도 순으로 채운다.
+    cardQuestionsPerCard: 2,
+    // 한 카테고리에서 답변 원문을 받아 볼 질문 수. 앞 질문의 답변이 모두 비었을 때만 다음 질문을 받는다.
+    // 카테고리마다 질문 목록 1건과 답변 최대 이 값만큼을 부르므로 이 단계의 호출은 cards.max x cardQuestionsPerCard x (1 + 이 값) 이하다.
+    cardQuestionTries: 2,
     categoryQuestionsLimit: 20,
   },
 
@@ -99,6 +102,8 @@ export const config = {
     // 순위 급변(1위 교체 포함)은 후보가 많아 상한을 둔다.
     maxPerKind: { rank: 5, split: 3, regional: 3, citation: 3 },
     minPerKind: 2,
+    // 답변 원문을 발췌할 수 없는 후보는 고르는 순서에서 중요도에 이 값을 곱한다. 카드에 적는 중요도는 바꾸지 않는다.
+    noAnswerWeight: 0.7,
     excerptChars: 140,
   },
 

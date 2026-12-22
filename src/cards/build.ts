@@ -6,6 +6,7 @@ import type {
   QuestionResultsResponse,
 } from '../api/types.ts';
 import type { Config } from '../config.ts';
+import { cardQuestionSlug } from '../data/answers.ts';
 import type { WeekData } from '../data/load.ts';
 import { typeCounts, typeShares, SOURCE_TYPES } from '../detect/citationShift.ts';
 import { wilson } from '../detect/stats.ts';
@@ -291,16 +292,6 @@ function focusName(a: Anomaly): string | null {
   return a.entity.name;
 }
 
-function pickQuestionSlug(a: Anomaly, data: WeekData): string | null {
-  if (a.kind === 'regional') return a.questionSlug;
-  const fromManifest = data.manifest?.cardQuestions?.[a.categoryKey];
-  if (fromManifest && data.question(fromManifest)) return fromManifest;
-  const qs = [...(data.category(a.categoryKey).questions?.questions ?? [])]
-    .filter((q) => q.status === 'active')
-    .sort((x, y) => y.rank.score - x.rank.score);
-  return qs.find((q) => data.question(q.slug) !== null)?.slug ?? null;
-}
-
 function answersFor(result: QuestionResultsResponse, data: WeekData, name: string | null, maxChars: number, labels: Record<string, string>): AnswerQuote[] {
   const weight = new Map((data.models?.models ?? result.models).map((m) => [m.model_id, m.weight]));
   const label = new Map([...(data.models?.models ?? []), ...result.models].map((m) => [m.model_id, m.name]));
@@ -367,7 +358,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     if (line) related.push(line);
   }
 
-  const slug = pickQuestionSlug(a, data);
+  const slug = cardQuestionSlug(a, data);
   const result = slug ? data.question(slug) : null;
   const week = a.week;
   return {

@@ -17,6 +17,9 @@ import { detectCitationShift } from '../src/detect/citationShift.ts';
 import { scoreAll, selectCards } from '../src/detect/score.ts';
 import { separated, wilson } from '../src/detect/stats.ts';
 import type { Anomaly } from '../src/detect/types.ts';
+import { cardQuestionKeys } from '../src/collect/plan.ts';
+import { cardQuestionSlug, hasAnswerEvidence, hasAnswerText } from '../src/data/answers.ts';
+import type { WeekData } from '../src/data/load.ts';
 
 const cat = { key: 'apps-video', name_ko: '영상 앱', name_en: 'Video apps', level: 2, geo_mode: 'country' as const };
 const d = config.detect;
@@ -268,4 +271,55 @@ test('AI 서비스 간 분열: 차이가 기준을 넘어도 표본이 작아 �
   assert.deepEqual(detectServiceSplit(matrix([{ name: '작음', rank: 2, mentions: [10, 4, 7] }], 20), d, '2026-12-13'), []);
   // 같은 비율이라도 표본이 크면 고른다
   assert.equal(detectServiceSplit(matrix([{ name: '큼', rank: 2, mentions: [100, 40, 70] }], 200), d, '2026-12-13').length, 1);
+});
+
+test('카드 고르기: 답변 원문이 없는 후보는 고르는 순서만 뒤로 밀고 카드에 적는 중요도는 그대로 둔다', () => {
+  const mk = (i: number, importance: number) =>
+    ({ anomaly: { kind: 'rank', categoryKey: `rank-${i}`, sub: 'leader', entity: { slug: `e${i}` } } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
+  const scored = [mk(0, 0.9), mk(1, 0.7), mk(2, 0.6), mk(3, 0.3)];
+  const cards = { ...config.cards, max: 2, minPerKind: 0 };
+  const noAnswer = new Set(['rank-0', 'rank-3']);
+  const weight = (s: (typeof scored)[number]) => (noAnswer.has(s.anomaly.categoryKey) ? 0.5 : 1);
+  // 0.9 x 0.5 = 0.45는 답변이 있는 0.7, 0.6보다 낮아 빠진다
+  assert.deepEqual(selectCards(scored, cards, weight).map((s) => s.anomaly.categoryKey), ['rank-1', 'rank-2']);
+  // 보정해도 앞서면(0.9 x 0.8 = 0.72) 그대로 고르고, 순서와 중요도는 원래 값을 쓴다
+  const picked = selectCards(scored, cards, (s) => (noAnswer.has(s.anomaly.categoryKey) ? 0.8 : 1));
+  assert.deepEqual(picked.map((s) => [s.anomaly.categoryKey, s.importance]), [['rank-0', 0.9], ['rank-1', 0.7]]);
+  // 보정이 없으면 예전과 같다
+  assert.deepEqual(selectCards(scored, cards).map((s) => s.anomaly.categoryKey), ['rank-0', 'rank-1']);
+});
+
+test('수집할 답변 카테고리: 고른 카드의 카테고리를 먼저, 지역 이변은 빼고 중요도 순으로 상한까지 채운다', () => {
+  const mk = (kind: Anomaly['kind'], key: string, importance: number) =>
+    ({ anomaly: { kind, categoryKey: key } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
+  const all = [mk('rank', 'a', 0.9), mk('regional', 'r', 0.85), mk('split', 'b', 0.8), mk('rank', 'b', 0.5), mk('citation', 'c', 0.4), mk('rank', 'd', 0.2)];
+  const picked = [all[0], all[1], all[5]];
+  assert.deepEqual(cardQuestionKeys(all, picked, 3), ['a', 'd', 'b']);
+  assert.deepEqual(cardQuestionKeys(all, picked, 10), ['a', 'd', 'b', 'c']);
+});
+
+test('카드 질문 고르기: 답변이 모두 빈 질문보다 발췌할 답변이 있는 질문을 쓴다', () => {
+  const resp = (status: 'ok' | 'failed', text: string) => ({ model_id: 'm', status, response_text: text, entities: [], citations: [] });
+  const result = (slug: string, responses: unknown[]) => ({ question: { slug }, responses }) as unknown as QuestionResultsResponse;
+  const results: Record<string, QuestionResultsResponse> = {
+    'q-empty': result('q-empty', [resp('failed', ''), resp('ok', '  ')]),
+    'q-text': result('q-text', [resp('ok', '무비랩을 추천한다.')]),
+  };
+  const questions = { questions: [
+    { slug: 'q-empty', status: 'active', region_id: null, rank: { score: 90 } },
+    { slug: 'q-text', status: 'active', region_id: null, rank: { score: 80 } },
+    { slug: 'q-none', status: 'active', region_id: null, rank: { score: 70 } },
+  ] };
+  const data = {
+    manifest: { cardQuestions: { 'apps-video': 'q-empty' } },
+    category: () => ({ questions }),
+    question: (slug: string) => results[slug] ?? null,
+  } as unknown as WeekData;
+  const a = { kind: 'rank', categoryKey: 'apps-video' } as unknown as Anomaly;
+  assert.equal(hasAnswerText(results['q-empty']), false);
+  assert.equal(cardQuestionSlug(a, data), 'q-text');
+  assert.equal(hasAnswerEvidence(a, data), true);
+  const onlyEmpty = { ...data, question: (slug: string) => (slug === 'q-empty' ? results['q-empty'] : null) } as unknown as WeekData;
+  assert.equal(cardQuestionSlug(a, onlyEmpty), 'q-empty');
+  assert.equal(hasAnswerEvidence(a, onlyEmpty), false);
 });

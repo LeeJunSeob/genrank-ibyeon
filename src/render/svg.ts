@@ -32,7 +32,15 @@ export function rankLineSvg(full: RankLineSpec, o: Opts): string {
   const spec = o.compact ? compactRankSpec(full) : full;
   const W = o.compact ? 320 : o.narrow ? 360 : 680;
   const H = o.compact ? 128 : o.narrow ? 240 : 300;
-  const m = o.compact ? { l: 30, r: 96, t: 10, b: 20 } : o.narrow ? { l: 34, r: 100, t: 26, b: 30 } : { l: 40, r: 128, t: 26, b: 34 };
+  const m = o.compact ? { l: 30, r: 0, t: 10, b: 20 } : o.narrow ? { l: 34, r: 0, t: 26, b: 30 } : { l: 40, r: 0, t: 26, b: 34 };
+  // 오른쪽 끝 이름표: 이름을 폭 안으로 줄인 뒤 가장 긴 이름표에 맞춰 오른쪽 여백을 잡는다.
+  // 그래프는 viewBox 단위로 늘고 줄므로 이 폭 안에 들면 휴대폰 폭에서도 잘리지 않는다.
+  const labelMax = o.compact ? LABEL_MAX.compact : o.narrow ? LABEL_MAX.narrow : LABEL_MAX.wide;
+  const endLabels = new Map(spec.series.map((s) => [s, endLabel(s, labelMax)]));
+  const widest = Math.max(0, ...[...endLabels.values()].map((l) => (l ? l.width : 0)));
+  m.r = LABEL_GAP + Math.ceil(widest) + LABEL_PAD;
+  // 왼쪽 세로축 눈금(예: "149위")도 글자 폭만큼 여백을 넓혀 왼쪽 끝이 잘리지 않게 한다.
+  m.l = Math.max(m.l, Math.ceil(approxWidth(`${spec.maxRank}위`)) + 8);
   const n = spec.weeks.length;
   const x = (i: number) => m.l + (n <= 1 ? 0 : (i / (n - 1)) * (W - m.l - m.r));
   const y = (rank: number) => m.t + ((rank - 1) / Math.max(1, spec.maxRank - 1)) * (H - m.t - m.b);
@@ -48,13 +56,15 @@ export function rankLineSvg(full: RankLineSpec, o: Opts): string {
   for (const s of starts.slice(1)) {
     const bx = r1((x(s - 1) + x(s)) / 2);
     parts.push(`<line class="brk" x1="${bx}" x2="${bx}" y1="${m.t - 6}" y2="${H - m.b}"/>`);
-    if (!o.compact) parts.push(`<text class="ax" x="${bx + 4}" y="${m.t - 10}">방법론 변경</text>`);
+    // 오른쪽 끝 가까이에서 바뀌면 글자를 선 왼쪽에 붙여 그래프 밖으로 나가지 않게 한다.
+    const tail = bx + 4 + approxWidth('방법론 변경') > W;
+    if (!o.compact) parts.push(`<text class="ax" x="${tail ? bx - 4 : bx + 4}" y="${m.t - 10}"${tail ? ' text-anchor="end"' : ''}>방법론 변경</text>`);
   }
   const segOf = (i: number) => starts.filter((s) => s <= i).length;
 
   const order = { muted: 0, second: 1, focus: 2 };
   const series = [...spec.series].sort((a, b) => order[a.role] - order[b.role]);
-  const labels: { y: number; text: string; role: string }[] = [];
+  const labels: { y: number; text: string; full: string; role: string }[] = [];
   for (const s of series) {
     let d = '';
     let pen = false;
@@ -72,17 +82,22 @@ export function rankLineSvg(full: RankLineSpec, o: Opts): string {
     const last = s.ranks[lastIdx];
     if (last !== null) {
       parts.push(`<circle class="pt pt-${s.role}" cx="${r1(x(lastIdx))}" cy="${r1(y(last))}" r="${s.role === 'muted' ? 2.5 : 3.5}"/>`);
-      labels.push({ y: y(last), text: `${clip(s.name, o.compact || o.narrow ? 6 : 10)} ${last}위`, role: s.role });
+      const l = endLabels.get(s)!;
+      labels.push({ y: y(last), text: l.text, full: `${s.name} ${last}위`, role: s.role });
     }
   }
-  // 끝 이름표가 겹치지 않도록 위에서부터 간격을 벌린다.
-  labels.sort((a, b) => a.y - b.y);
-  let prevY = -Infinity;
-  for (const l of labels) {
-    const ly = Math.max(l.y, prevY + 14);
-    prevY = ly;
-    parts.push(`<text class="lab lab-${l.role}" x="${W - m.r + 8}" y="${r1(ly) + 4}">${esc(l.text)}</text>`);
-  }
+  // 끝 이름표가 겹치지 않도록 간격을 벌리고, 그래프 위아래 밖으로 나가지 않게 한다.
+  const placed = spreadLabels(
+    labels.map((l) => l.y),
+    LABEL_STEP,
+    8,
+    H - 6,
+  );
+  labels.forEach((l, i) => {
+    // 줄인 이름표는 전체 이름을 말풍선(title)으로 남긴다.
+    const tip = l.text === l.full ? '' : `<title>${esc(l.full)}</title>`;
+    parts.push(`<text class="lab lab-${l.role}" x="${W - m.r + LABEL_GAP}" y="${r1(placed[i]) + 4}">${tip}${esc(l.text)}</text>`);
+  });
 
   const xt = o.compact ? [0, n - 1] : [0, Math.floor((n - 1) / 2), n - 1];
   for (const i of [...new Set(xt)]) {
@@ -156,14 +171,19 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
   return wrap(W, H, o.id, `${spec.title}. ${focus.join(', ')}`.trim(), parts.join(''));
 }
 
-function clip(s: string, n: number): string {
-  return s.length > n ? s.slice(0, n - 1) + '…' : s;
-}
+// 순위선 끝 이름표의 최대 폭(viewBox 단위, 12px 글자 기준). 한글 여섯 자 이름과 순위가 들어가고 그래프 폭의 3분의 1 남짓을 넘지 않게 잡는다.
+export const LABEL_MAX = { compact: 116, narrow: 124, wide: 190 };
+const LABEL_GAP = 8;
+const LABEL_PAD = 4;
+// 이름표 줄 간격. 12px 글자의 글자 상자 높이(약 16px)가 휴대폰 폭에서 조금 줄어 그려져도 서로 닿지 않게 잡는다.
+const LABEL_STEP = 17;
+// 굵게 쓰는 강조 이름표는 글자가 넓어지므로 폭을 넉넉히 본다.
+const BOLD = 1.1;
 
-// 12px 글자의 대략 폭. 한글은 12, 그 밖은 7로 본다.
-function approxWidth(s: string): number {
+// 12px 글자의 대략 폭. 한글은 12, 그 밖은 7로 넉넉하게 본다.
+export function approxWidth(s: string): number {
   let w = 0;
-  for (const ch of s) w += /[\u3131-\ud7a3]/.test(ch) ? 12 : 7;
+  for (const ch of s) w += /[\u3131-\ud7a3\u4e00-\u9fff]/.test(ch) ? 12 : 7;
   return w;
 }
 
@@ -174,7 +194,30 @@ function fitWidth(s: string, px: number): string {
     if (approxWidth(out + ch + '…') > px) break;
     out += ch;
   }
-  return out + '…';
+  return out.trimEnd() + '…';
+}
+
+// 끝 이름표 글자와 폭. 순위(" 3위")는 남기고 이름만 줄인다.
+export function endLabel(s: RankLineSpec['series'][number], maxPx: number): { text: string; width: number } | null {
+  const last = s.ranks[s.ranks.length - 1];
+  if (last === null || last === undefined) return null;
+  const k = s.role === 'focus' ? BOLD : 1;
+  const suffix = ` ${last}위`;
+  const name = fitWidth(s.name, maxPx / k - approxWidth(suffix));
+  const text = `${name}${suffix}`;
+  return { text, width: approxWidth(text) * k };
+}
+
+// 이름표 세로 위치: 원래 순서를 지키며 서로 step 이상 떨어지게 하고, top과 bottom 사이에 둔다.
+// 위에서부터 밀어 내린 뒤 아래 끝을 넘으면 아래에서부터 밀어 올린다.
+export function spreadLabels(ys: number[], step: number, top: number, bottom: number): number[] {
+  const order = ys.map((y, i) => ({ y, i })).sort((a, b) => a.y - b.y || a.i - b.i);
+  const pos = order.map((o) => o.y);
+  for (let k = 0; k < pos.length; k++) pos[k] = Math.max(pos[k], top, k > 0 ? pos[k - 1] + step : -Infinity);
+  for (let k = pos.length - 1; k >= 0; k--) pos[k] = Math.min(pos[k], bottom, k < pos.length - 1 ? pos[k + 1] - step : Infinity);
+  const out = new Array<number>(ys.length);
+  order.forEach((o, k) => (out[o.i] = pos[k]));
+  return out;
 }
 
 function wrap(W: number, H: number, id: string, summary: string, inner: string): string {

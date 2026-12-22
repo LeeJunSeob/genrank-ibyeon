@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { config } from '../src/config.ts';
 import { prepareSite, writeSite } from '../src/render/site.ts';
 import { cardPage, orderRows, reportPage } from '../src/render/pages.ts';
-import { rankLineSvg, barsSvg } from '../src/render/svg.ts';
+import { rankLineSvg, barsSvg, approxWidth, spreadLabels, LABEL_MAX } from '../src/render/svg.ts';
 import { Store } from '../src/store/store.ts';
 import { excerptAround } from '../src/cards/excerpt.ts';
 import { josa } from '../src/util/korean.ts';
@@ -214,4 +214,55 @@ test('지역 이변 카드는 이름 대조로 같은 브랜드로 본 것이 �
   assert.ok(card.body.includes('이름으로 같은 브랜드로 보았다(추정'));
   assert.ok(card.title.includes('같은 이름의'));
   for (const c of site.latest!.cards.filter((x) => x.kind === 'regional')) assert.ok(/추정|대조/.test(c.body), c.body);
+});
+
+test('순위선 끝 이름표는 그래프 폭 안에 들고 서로 겹치지 않는다(카드 목록, 휴대폰 상세, 넓은 화면)', () => {
+  const spec = {
+    type: 'rankLine' as const,
+    title: '세무회계 사무소 순위 9주 추이',
+    caption: '',
+    weeks: Array.from({ length: 9 }, (_, i) => `2026-10-${String(18 + i).padStart(2, '0')}`),
+    versions: Array(9).fill('7.1'),
+    series: [
+      { name: '택스홈앤아웃', ranks: [5, 4, 3, 3, 2, 2, 2, 2, 1], role: 'focus' as const },
+      { name: '세무법인 혜움', ranks: [1, 1, 1, 1, 1, 1, 1, 1, 3], role: 'second' as const },
+      { name: '찾아줘세무사', ranks: [2, 2, 2, 2, 3, 3, 3, 3, 2], role: 'muted' as const },
+      { name: '세무통', ranks: [3, 3, 4, 4, 4, 4, 4, 4, 4], role: 'muted' as const },
+      { name: '세무법인 엑스퍼트 아주 긴 이름 회계법인', ranks: [9, 8, 7, 6, 6, 5, 5, 5, 5], role: 'muted' as const },
+      { name: 'Very Long English Brand Name Inc', ranks: [149, null, 30, 20, 10, 9, 8, 7, 6], role: 'muted' as const },
+    ],
+    maxRank: 149,
+  };
+  for (const mode of [{ compact: true }, { compact: false, narrow: true }, { compact: false }]) {
+    const svg = rankLineSvg(spec, { ...mode, continuity: config.detect.methodologyContinuity, id: 'lab' });
+    const W = Number(/viewBox="0 0 (\d+) /.exec(svg)![1]);
+    const labs = [...svg.matchAll(/<text class="lab lab-(\w+)" x="([\d.]+)" y="([\d.]+)">(?:<title>[^<]*<\/title>)?([^<]+)<\/text>/g)].map((m) => ({
+      role: m[1],
+      x: Number(m[2]),
+      y: Number(m[3]),
+      text: m[4],
+    }));
+    assert.ok(labs.length >= 2, JSON.stringify(mode));
+    for (const l of labs) {
+      const w = approxWidth(l.text) * (l.role === 'focus' ? 1.1 : 1);
+      assert.ok(l.x + w <= W, `${JSON.stringify(mode)} ${l.text}: ${l.x + w} > ${W}`);
+      assert.match(l.text, /\d+위$/, '줄여도 순위는 남긴다');
+    }
+    const ys = labs.map((l) => l.y).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) assert.ok(ys[i] - ys[i - 1] >= 16, `${JSON.stringify(mode)} 이름표 간격 ${ys[i] - ys[i - 1]}`);
+    // 줄인 이름표는 전체 이름을 title로 남긴다
+    if (!mode.compact) assert.ok(svg.includes('<title>세무법인 엑스퍼트 아주 긴 이름 회계법인 5위</title>'));
+    // 세로축 눈금 "149위"가 왼쪽 끝 밖으로 나가지 않는다(text-anchor end, x - 폭 >= 0)
+    const tick = /<text class="ax" x="([\d.]+)" y="[\d.]+" text-anchor="end">149위<\/text>/.exec(svg);
+    if (tick) assert.ok(Number(tick[1]) - approxWidth('149위') >= 0);
+  }
+  const compact = rankLineSvg(spec, { compact: true, continuity: [], id: 'c' });
+  assert.ok(compact.includes('>택스홈앤아웃 1위</text>'), '한글 여섯 자 이름은 카드 목록에서도 줄이지 않는다');
+  assert.ok(LABEL_MAX.compact < 320 / 2);
+});
+
+test('이름표 세로 배치: 순서를 지키며 간격을 벌리고 위아래 범위 안에 둔다', () => {
+  assert.deepEqual(spreadLabels([10, 10, 10], 16, 8, 200), [10, 26, 42]);
+  assert.deepEqual(spreadLabels([190, 195, 199], 16, 8, 200), [168, 184, 200]);
+  assert.deepEqual(spreadLabels([50, 20], 16, 8, 200), [50, 20]);
 });

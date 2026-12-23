@@ -82,8 +82,8 @@ export const config = {
   // 중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이 (자체 계산값)
   score: {
     leaderChangeBase: 0.6,
-    // 새 1위를 지난주 1위보다 더 많이 언급한 서비스의 비율에 곱하는 값
-    leaderBackingWeight: 0.6,
+    // (새 1위 쪽 서비스 수 - 지난주 1위 쪽 서비스 수) / 전체 서비스 수에 곱하는 값
+    leaderBackingWeight: 1,
     leaderTenureStep: 0.05,
     leaderTenureCap: 8,
     moveDivisor: 10,

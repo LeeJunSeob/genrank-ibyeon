@@ -2,7 +2,7 @@ import type { AnswerQuote, Card, ChartSpec, Fact } from '../cards/build.ts';
 import type { Run } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { WeekData } from '../data/load.ts';
-import type { BackedChange, BackingReport, CloseRace } from '../detect/backing.ts';
+import { isFirm, type BackedChange, type BackingReport, type CloseRace } from '../detect/backing.ts';
 import type { LeaderBoard } from '../detect/leaders.ts';
 import { KIND_LABEL, KIND_ORDER } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
@@ -335,9 +335,8 @@ function backingSection(wb: WeekBuild, root: string, cfg: Config): string {
     ? ` 1위를 지킨 ${formatInt(kept.length)}곳에서는 ${formatInt(allKept)}곳(${formatPct(allKept / kept.length, 0)})에서 모든 AI가 1위를 2위보다 더 많이 언급했습니다.`
     : '';
 
-  const half = Math.floor(n / 2);
   const byMargin = [...changed].sort((a, b) => b.backing.ahead - b.backing.behind - (a.backing.ahead - a.backing.behind) || b.backing.ahead - a.backing.ahead);
-  const firm = byMargin.filter((c) => c.backing.ahead > half && c.backing.ahead - c.backing.behind >= 2).slice(0, 5);
+  const firm = byMargin.filter((c) => isFirm(c.backing)).slice(0, 5);
   const mixed = byMargin.filter((c) => c.backing.behind >= c.backing.ahead).reverse().slice(0, 5);
   const cardOf = new Map(wb.cards.filter((c) => c.backing).map((c) => [c.categoryKey, c]));
   const item = (c: BackedChange) => {
@@ -362,6 +361,18 @@ ${list('한 주 더 볼 교체', '지난주 1위를 더 많이 언급한 AI가 �
 </div>
 ${sourceLine(wb.week)}
 </section>`;
+}
+
+// 먼저 볼 카드: 근거가 넓은 1위 교체를 분류마다 하나씩 고르고, 모자라면 중요도 순으로 채운다.
+function leadCards(wb: WeekBuild, limit: number): Card[] {
+  const groups = new Set<string>();
+  const firm = wb.cards.filter((c) => {
+    const g = groupOf(wb, c.categoryKey);
+    if (!c.backing || !isFirm(c.backing) || groups.has(g)) return false;
+    groups.add(g);
+    return true;
+  });
+  return [...firm, ...wb.cards.filter((c) => !firm.includes(c))].slice(0, limit);
 }
 
 function watchSection(wb: WeekBuild, cfg: Config): string {
@@ -395,9 +406,7 @@ export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; 
     });
   }
 
-  // 새 1위 쪽 AI가 더 많은 1위 교체를 먼저, 모자라면 중요도 순으로 채워 크게 보인다. 나머지는 종류별로 한 줄씩 보인다.
-  const firm = (c: Card) => c.backing !== null && c.backing.ahead > c.backing.behind;
-  const leads = [...wb.cards.filter(firm), ...wb.cards.filter((c) => !firm(c))].slice(0, site.cfg.cards.lead);
+  const leads = leadCards(wb, site.cfg.cards.lead);
   const rowOrder = (c: Card) => ['split', 'regional', 'citation', 'rank'].indexOf(c.kind);
   const rest = wb.cards.filter((c) => !leads.includes(c)).sort((a, b) => rowOrder(a) - rowOrder(b));
   const list =

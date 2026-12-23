@@ -30,6 +30,9 @@ export function backingOf(matrix: CategoryMatrixResponse | null, nowId: string, 
   return { views, ahead: views.filter((v) => v.side === 'now').length, behind: views.filter((v) => v.side === 'prev').length };
 }
 
+// 근거가 넓은 교체: 새 1위 쪽 AI가 절반을 넘고, 지난주 1위 쪽보다 둘 이상 많다.
+export const isFirm = (b: Backing): boolean => b.ahead > b.views.length / 2 && b.ahead - b.behind >= 2;
+
 export type BackedChange = { key: string; now: string; prev: string; backing: Backing };
 export type BackingReport = {
   services: number;

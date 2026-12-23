@@ -8,9 +8,10 @@ export function magnitude(a: Anomaly, s: Config['score'], d: Config['detect']): 
   let m = 0;
   switch (a.kind) {
     case 'rank':
-      // 1위 교체는 오래 지킨 1위일수록, 새 1위를 더 많이 언급한 AI 서비스가 많을수록 크게 본다.
+      // 1위 교체는 오래 지킨 1위일수록, 새 1위 쪽 AI가 지난주 1위 쪽보다 많을수록 크게 본다.
       if (a.sub === 'leader') {
-        const share = a.backing && a.backing.views.length ? a.backing.ahead / a.backing.views.length : 0;
+        const b = a.backing;
+        const share = b && b.views.length ? Math.max(0, b.ahead - b.behind) / b.views.length : 0;
         m = s.leaderChangeBase + s.leaderTenureStep * Math.min(a.tenureWeeks ?? 0, s.leaderTenureCap) + s.leaderBackingWeight * share;
       }
       else if (a.sub === 'new') m = (d.rank.newEntryMaxRank + 1 - a.rank) / d.rank.newEntryMaxRank;

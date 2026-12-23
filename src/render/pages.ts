@@ -351,12 +351,12 @@ function backingSection(wb: WeekBuild, root: string, cfg: Config): string {
 <p class="block-lead">새 1위를 지난주 1위보다 ${countWord(n)} AI가 모두 더 많이 언급한 곳은 ${formatInt(changed.length)}곳 중 ${allNew ? `${formatInt(allNew)}곳` : '한 곳도 없습'}${allNew ? '입' : ''}니다.${compare}</p>
 <div class="backing">
 <table class="back-table">
-<caption>1위를 더 많이 언급한 AI 수별 카테고리 수(최근 4주, 한 번 차이도 셈, 자체 계산값)</caption>
+<caption>1위를 더 많이 언급한 AI 수별 카테고리 수(최근 4주, 한 번 차이도 셈, 자체 계산값). ${withKept ? '바뀐 곳은 지난주 1위와, 지킨 곳은 2위와 비교했습니다. 지킨 곳은 세부 자료를 받은 카테고리만 셌습니다.' : '지난주 1위와 비교했습니다.'}</caption>
 <thead><tr><th scope="col">AI 수</th><th scope="col">1위가 바뀐 ${formatInt(changed.length)}곳</th>${withKept ? `<th scope="col">1위를 지킨 ${formatInt(kept.length)}곳</th>` : ''}</tr></thead>
 <tbody>${rows}</tbody></table>
 <div class="verdicts">
-${list('기사로 쓸 만한 교체', '새 1위 쪽 AI가 뚜렷하게 많은 곳입니다.', firm)}
-${list('한 주 더 볼 교체', '지난주 1위를 더 많이 언급한 AI가 많거나 같은 곳입니다.', mixed)}
+${list('기사로 쓸 만한 교체', '새 1위 쪽 AI가 절반을 넘고, 지난주 1위 쪽보다 두 곳 이상 많습니다.', firm)}
+${list('한 주 더 볼 교체', '지난주 1위를 더 많이 언급한 AI가 여전히 더 많거나 같습니다.', mixed)}
 </div>
 </div>
 ${sourceLine(wb.week)}
@@ -643,7 +643,7 @@ export function aboutPage(site: Site): string {
 <p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고, 답변에 나온 브랜드를 세어 카테고리별 순위를 냅니다. 순위는 AI가 얼마나 자주 추천했는지를 나타낼 뿐 품질이나 판매량을 나타내지 않습니다. GenRank.com과 이 서비스는 특정 브랜드를 보증하지 않습니다.</p>
 
 <h2>1위가 바뀌어도 AI들의 의견은 다를 수 있습니다</h2>
-<p>1위가 바뀐 카테고리마다 새 1위와 지난주 1위의 최근 4주 언급 수를 AI 서비스별로 비교합니다. 새 1위가 한 번이라도 더 많이 언급된 AI를 '새 1위를 뒷받침하는 AI'로 셉니다. 순위는 언급 수에 서비스별 가중치 등을 반영한 점수로 정해지므로, 새 1위를 더 많이 언급한 AI가 절반이 안 되는 경우도 있습니다.</p>
+<p>1위가 바뀐 카테고리마다 새 1위와 지난주 1위의 최근 4주 언급 수를 AI 서비스별로 비교합니다. 새 1위가 한 번이라도 더 많이 언급된 AI를 '새 1위를 뒷받침하는 AI'로 셉니다. 순위는 언급 수에 서비스별 가중치 등을 반영한 점수로 정해지므로, 새 1위를 더 많이 언급한 AI가 절반이 안 되는 경우도 있습니다. 새 1위 쪽 AI가 절반을 넘고 지난주 1위 쪽보다 두 곳 이상 많으면 '기사로 쓸 만한 교체', 지난주 1위 쪽이 더 많거나 같으면 '한 주 더 볼 교체'로 나눕니다. 한 번 차이도 세므로 카드의 AI별 언급 수를 함께 확인해 주세요.</p>
 
 <h2>작은 차이는 우연일 수 있습니다</h2>
 <p>AI 서비스 하나에 묻는 횟수는 카테고리마다 4주 동안 수십 회입니다. 32회 가운데 13회 언급된 브랜드의 실제 비율은 25%에서 58% 사이일 수 있습니다. 그래서 AI 서비스 간 분열과 인용 비중 변화는 95% 신뢰구간이 겹치지 않는 차이만 카드로 올립니다.</p>
@@ -660,7 +660,7 @@ export function aboutPage(site: Site): string {
 <tr><th scope="row">${KIND_LABEL.regional}</th><td>지역 질문에서 가장 많이 언급된 브랜드가 전국 ${d.regional.minNationalRank}위 이하이거나 전국 순위에 없는 경우. 4주 언급 수가 ${d.regional.minMentions}회 미만이면 제외합니다. 지역 브랜드와 전국 브랜드는 이름으로 대조한 추정입니다.</td></tr>
 <tr><th scope="row">${KIND_LABEL.citation}</th><td>인용한 사이트 유형의 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직이거나, 가장 많이 인용된 사이트가 바뀐 경우. 답변이 ${d.citation.minAnswers}건 미만이면 제외합니다.</td></tr>
 </tbody></table></div>
-<p>기준을 넘은 변화는 중요도(변동 크기 x 카테고리 관심도 x 순위 높이) 순으로 최대 ${c.cards.max}장까지 고릅니다. 1위 교체는 직전 1위가 오래 지켰을수록, 새 1위를 뒷받침하는 AI가 많을수록 중요도가 높습니다. 관심도는 GenRank의 카테고리 질문 수로 계산합니다. 한 종류에 몰리지 않도록 종류마다 상한을 두며, 보여 줄 AI 답변이 없는 변화는 제외합니다.</p>
+<p>기준을 넘은 변화는 중요도(변동 크기 x 카테고리 관심도 x 순위 높이) 순으로 최대 ${c.cards.max}장까지 고릅니다. 1위 교체는 직전 1위가 오래 지켰을수록, 새 1위 쪽 AI가 지난주 1위 쪽보다 많을수록 중요도가 높습니다. 관심도는 GenRank의 카테고리 질문 수로 계산합니다. 한 종류에 몰리지 않도록 종류마다 상한을 두며, 보여 줄 AI 답변이 없는 변화는 제외합니다.</p>
 </details>
 
 <details><summary>수집 범위와 데이터 한계</summary>

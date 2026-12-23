@@ -145,6 +145,10 @@ test('답변 발췌는 브랜드 이름 둘레만 짧게 떼어 낸다', () => {
   assert.ok(ex.text.includes('맞닿음'));
   assert.ok(ex.text.length <= 90);
   assert.equal(excerptAround('짧은 답변', '없는이름', 80).found, false);
+  assert.equal(excerptAround('일산에서는 포레스트아웃팅스를 추천해요.', '포레스트 아웃팅스', 80).found, true);
+  // 문장이 찾는 이름으로 시작하면 그 이름을 잘라 내지 않는다
+  const head = `${'앞 문장입니다. '.repeat(20)}셀린느 (Celine) 로고가 과하지 않은 편입니다. ${'뒤 문장입니다. '.repeat(20)}`;
+  assert.match(excerptAround(head, '셀린느', 140).text, /^… 셀린느 \(Celine\)/);
 });
 
 test('답변 발췌: 서식 기호와 주소의 추적 꼬리만 걷어 내고 낱말은 바꾸지 않는다', () => {

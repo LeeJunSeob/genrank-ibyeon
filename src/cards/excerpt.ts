@@ -60,22 +60,35 @@ export function cleanAnswer(raw: string): string {
     .trim();
 }
 
+// 답변마다 띄어쓰기가 다르므로(포레스트 아웃팅스, 포레스트아웃팅스) 그대로 없으면 공백을 무시하고 찾는다.
+function findName(text: string, name: string): number {
+  const exact = text.indexOf(name);
+  if (exact >= 0) return exact;
+  const chars = [...name.replace(/\s+/g, '')].map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return chars.length ? text.search(new RegExp(chars.join('\\s*'))) : -1;
+}
+
 export function excerptAround(raw: string, needle: string | null, maxChars: number): Excerpt {
   const text = cleanAnswer(raw);
   if (text.length === 0) return { text: '', found: false };
-  const idx = needle ? text.indexOf(needle) : -1;
+  const idx = needle ? findName(text, needle) : -1;
   if (idx < 0) {
     const cut = text.length > maxChars ? cutAtSpace(text.slice(0, maxChars), 'end') + ' …' : text;
     return { text: cut, found: false };
   }
   const half = Math.floor((maxChars - (needle?.length ?? 0)) / 2);
   let start = Math.max(0, idx - half);
+  let midWord = start > 0 && text[start - 1] !== ' ';
   let end = Math.min(text.length, idx + (needle?.length ?? 0) + half);
   // 문장 처음이 가까우면 거기서 시작한다.
   const sentenceStart = Math.max(text.lastIndexOf('. ', idx), text.lastIndexOf('다. ', idx));
-  if (sentenceStart >= 0 && idx - sentenceStart < half) start = sentenceStart + 2;
+  if (sentenceStart >= 0 && idx - sentenceStart < half) {
+    start = sentenceStart + 2;
+    midWord = false;
+  }
   let piece = text.slice(start, end);
-  if (start > 0) piece = '… ' + cutAtSpace(piece, 'start');
+  // 낱말 중간에서 시작했고 찾는 이름보다 앞일 때만 잘린 낱말을 버린다.
+  if (start > 0) piece = '… ' + (midWord && start < idx ? cutAtSpace(piece, 'start') : piece);
   if (end < text.length) piece = cutAtSpace(piece, 'end') + ' …';
   return { text: piece.trim(), found: true };
 }

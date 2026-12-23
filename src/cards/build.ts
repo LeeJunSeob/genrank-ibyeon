@@ -329,6 +329,13 @@ function versusFor(a: Anomaly): VersusSide[] {
         },
       ];
     case 'citation':
+      if (a.sub === 'domain' && a.topDomain) {
+        const { now, prev } = a.topDomain;
+        return [
+          { tone: 'up', name: now.domain, now: `${formatInt(now.responses)}건`, before: `이번 주 최다, 답변 ${formatInt(a.answersNow)}건 중` },
+          { tone: 'down', name: prev.domain, now: `${formatInt(prev.responses)}건`, before: `지난주 최다, 답변 ${formatInt(a.answersPrev)}건 중` },
+        ];
+      }
       return [
         { tone: 'up', name: TYPE_LABEL[a.gain.type] ?? a.gain.type, now: formatPct(a.gain.now), before: `지난주 ${formatPct(a.gain.prev)}` },
         { tone: 'down', name: TYPE_LABEL[a.loss.type] ?? a.loss.type, now: formatPct(a.loss.now), before: `지난주 ${formatPct(a.loss.prev)}` },

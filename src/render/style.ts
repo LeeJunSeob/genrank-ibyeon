@@ -7,7 +7,7 @@ export function siteCss(): string {
   --bg: #ffffff; --field: #dfe8f1; --panel: #f0f4f8;
   --ink: #17202b; --ink-2: #3c4a5a; --muted: #566474;
   --rule: #cfd8e2; --cell: #b3c3d4; --line-muted: #a9b6c4;
-  --up: #cf1f28; --down: #1b56c2; --accent: var(--ink);
+  --up: #bd1822; --down: #1b56c2; --accent: var(--ink);
   --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-head: "Black Han Sans", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --page: 1120px;
@@ -53,7 +53,7 @@ p { margin: 0.4em 0 0.8em; }
 .status .notice { color: var(--ink); font-weight: 700; }
 
 .wall { margin-top: 24px; min-width: 0; }
-.wall-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: 10px; padding: 3px 0; }
+.wall-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); column-gap: 10px; padding: 3px 0; }
 .wall-name { font-size: 0.8rem; line-height: 1.2; color: var(--ink-2); display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
 .wall-name b { color: var(--up); }
 .wall-name .zero { color: var(--muted); font-weight: 400; }

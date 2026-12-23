@@ -118,8 +118,9 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
   const o = opts.narrow ? { ...opts, compact: true } : opts;
   const W = opts.size?.w ?? (opts.narrow || o.compact ? 320 : 680);
   const labelW = o.compact ? 108 : 160;
-  const valueW = o.compact ? 48 : 120;
   const hasPrev = spec.rows.some((r) => r.prev !== null);
+  // 넓은 그림의 오른쪽에는 값(지난주 값 포함)과 표본 수가 나란히 들어가므로 두 글의 폭을 함께 비워 둔다.
+  const valueW = o.compact ? 48 : hasPrev ? 210 : 120;
   const rowH = opts.narrow ? (hasPrev ? 28 : 24) : o.compact ? (hasPrev ? 22 : 18) : hasPrev ? 34 : 28;
   const top = spec.legend ? (o.compact ? 20 : 26) : 4;
   const H = top + spec.rows.length * rowH + 6;

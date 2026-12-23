@@ -163,6 +163,9 @@ function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, na
 }
 
 const cardHref = (card: Card, root: string) => `${root}weeks/${card.week}/cards/${card.id}.html`;
+// 좁은 폭에서 날짜가 하이픈에서 끊기지 않게 묶는다. 이미 이스케이프한 글에만 쓴다.
+const keepDates = (safe: string) => safe.replace(/\d{4}-\d{2}-\d{2}/g, '<span class="nb">$&</span>');
+
 const srcLine = (card: Card) => `<p class="src">${esc(card.kindLabel)}. 출처: GenRank.com, 측정 주 ${esc(card.week)}</p>`;
 
 // 본문에서 오른 쪽과 내린 쪽의 이름에 그래프와 같은 색을 입힌다.
@@ -225,7 +228,10 @@ function leaderWall(wb: WeekBuild, root: string, cfg: Config): string {
     const g = groupOf(wb, key);
     groups.set(g, [...(groups.get(g) ?? []), key]);
   }
-  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const sorted = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  // 칸이 몇 개뿐인 분류가 줄을 길게 차지하지 않게, 큰 분류 다섯 개 뒤는 한 줄로 묶는다.
+  const small = sorted.slice(5);
+  const ordered: [string, string[]][] = small.length > 1 ? [...sorted.slice(0, 5), ['', small.flatMap(([, keys]) => keys)]] : sorted;
   const rows = ordered.map(([g, keys]) => {
     const n = keys.filter((k) => changed.has(k)).length;
     const cells = keys
@@ -238,7 +244,7 @@ function leaderWall(wb: WeekBuild, root: string, cfg: Config): string {
         return ch ? `<i class="on" ${data}></i>` : '<i></i>';
       })
       .join('');
-    return `<div class="wall-row"><span class="wall-name">${esc(nameOf(g).split(' 및 ')[0])} <b${n ? '' : ' class="zero"'}>${n}</b></span><div class="wall-cells">${cells}</div></div>`;
+    return `<div class="wall-row"><span class="wall-name">${g ? esc(nameOf(g).split(' 및 ')[0]) : '그 밖'} <b${n ? '' : ' class="zero"'}>${n}</b></span><div class="wall-cells">${cells}</div></div>`;
   });
   const list = ordered
     .flatMap(([, keys]) => keys)
@@ -351,7 +357,7 @@ function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string 
 <h3>${esc(spec.title)}</h3>
 <div class="chart-sm">${chartSvg(spec, cfg, `${id}-s`, false, true)}</div>
 <div class="chart-lg">${chartSvg(spec, cfg, id, false)}</div>
-<figcaption>${esc(spec.caption)} 출처: GenRank.com, 측정 주 ${esc(week)}.</figcaption>
+<figcaption>${keepDates(`${esc(spec.caption)} 출처: GenRank.com, 측정 주 ${esc(week)}.`)}</figcaption>
 </figure>
 <details><summary>그래프 수치를 표로 보기</summary>${chartTable(spec)}</details>`;
 }

@@ -217,6 +217,17 @@ function groupOf(wb: WeekBuild, key: string): string {
 }
 
 // 카테고리 하나를 칸 하나로 그린 판. 1위가 바뀐 칸만 칠하고, 카드로 올린 칸은 카드로 잇는다.
+// 1위를 비교하지 못한 카테고리를 까닭별로 적는다(질문이 없는 곳, 지난주 순위를 모르는 곳).
+function notChecked(wb: WeekBuild): string {
+  const all = wb.data.categories?.categories ?? [];
+  const noRank = all.filter((c) => c.leaders.length === 0).length;
+  const unknown = all.length - noRank - wb.leaders.checked.size;
+  return [
+    noRank ? ` 질문이 없어 순위가 나오지 않는 카테고리 ${formatInt(noRank)}개는 비교하지 않습니다.` : '',
+    unknown > 0 ? ` ${formatInt(unknown)}개는 지난주 순위가 없거나 아직 받지 못해 비교하지 못했습니다.` : '',
+  ].join('');
+}
+
 function leaderWall(wb: WeekBuild, root: string, cfg: Config): string {
   const { checked, changes } = wb.leaders;
   if (checked.size === 0) return '';
@@ -540,7 +551,7 @@ export function aboutPage(site: Site): string {
 <h2>수집 범위</h2>
 <p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답변에 나온 브랜드를 세어 카테고리별 순위를 산출합니다. 이 서비스는 GenRank의 측정 상태가 완료로 바뀐 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
 <ul>
-<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 카테고리 목록 응답으로 받아 지난주 저장분과 대조합니다. 지난주 저장분이 없는 첫 주에는 카테고리마다 순위표를 받아 거기에 적힌 지난주 순위로 대조합니다.${wb && wb.leaders.checked.size ? ` 이번 주는 ${formatInt(wb.leaders.checked.size)}개를 비교해 ${formatInt(wb.leaders.changes.length)}개에서 1위가 바뀌었습니다.${wb.leaders.checked.size < total ? ' 나머지는 지난주 순위가 없거나 아직 받지 못해 비교하지 못한 카테고리입니다.' : ''}` : ''}</li>
+<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 카테고리 목록 응답으로 받아 지난주 저장분과 대조합니다. 지난주 저장분이 없는 첫 주에는 카테고리마다 순위표를 받아 거기에 적힌 지난주 순위로 대조합니다.${wb && wb.leaders.checked.size ? ` 이번 주는 ${formatInt(wb.leaders.checked.size)}개를 비교해 ${formatInt(wb.leaders.changes.length)}개에서 1위가 바뀌었습니다.${notChecked(wb)}` : ''}</li>
 <li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고릅니다. 세부 대상마다 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
 <li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 카테고리, ${c.collect.regionalQuestionLimit}개까지 받으며, 한 카테고리에 몰리지 않도록 카테고리마다 나눠 받습니다.</li>
 <li>답변 원문은 카드 후보를 정한 뒤 받습니다. 대상은 최대 ${formatInt(c.cards.max * c.collect.cardQuestionsPerCard)}개(카드 최대 장수의 ${c.collect.cardQuestionsPerCard}배, 예시 초기값, 조정 가능) 카테고리이며, 답변 유무를 따지지 않고 고른 카드의 카테고리를 먼저 넣고 나머지 후보 카테고리를 중요도 순으로 채웁니다. 카테고리마다 대표 질문의 답변을 받고, 대표 질문의 답변이 모두 비었으면 다음 질문을 받습니다(카테고리마다 질문 ${c.collect.cardQuestionTries}개까지).</li>

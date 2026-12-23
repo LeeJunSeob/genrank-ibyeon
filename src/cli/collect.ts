@@ -26,7 +26,7 @@ const summary: Record<string, string> = {
   error: '오류로 수집을 멈췄습니다. 화면에 안내 문구를 남깁니다.',
 };
 say(summary[result.state]);
-if (result.state === 'up-to-date' && result.requests > 0) say(`카드 후보의 답변 원문을 ${result.requests}건 보충했습니다.`);
+if (result.state === 'up-to-date' && result.requests > 0) say(`빠진 자료(카드 후보의 답변 원문, 첫 주의 1위 대조용 순위표)를 ${result.requests}건 보충했습니다.`);
 
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT, `state=${result.state}\n`);

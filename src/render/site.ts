@@ -19,6 +19,7 @@ export function buildWeek(data: WeekData, cfg: Config): WeekBuild {
     data,
     cards: report.cards.map((s) => buildCard(s, data, cfg)),
     candidates: report.all.length,
+    eligible: report.eligible.length,
     leaderChanges: leaderChanges(data),
   };
 }

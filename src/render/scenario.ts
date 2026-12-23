@@ -26,7 +26,7 @@ export function applyScenario(site: Site, scenario: Scenario, cfg: Config): Site
     case 'nokey':
       return { ...site, status: { checkedAt: site.status?.checkedAt ?? new Date(0).toISOString(), runs: site.status?.runs ?? null, runsStale: null, problem: { code: 'missing-key', message: 'GENRANK_API_KEY가 설정되지 않았습니다.' } } };
     case 'nocards':
-      return latest ? replaceLatest({ ...latest, cards: [], candidates: 0 }) : site;
+      return latest ? replaceLatest({ ...latest, cards: [], candidates: 0, eligible: 0 }) : site;
     case 'partial': {
       if (!latest?.data.manifest) return site;
       const targets = latest.data.manifest.targets;

@@ -22,7 +22,7 @@ import { cardQuestionKeys, extendHistory, pickRegionalPairs, runState, selectTar
 
 export type CollectResult =
   | { state: 'no-completed-week' }
-  | { state: 'up-to-date'; week: Week }
+  | { state: 'up-to-date'; week: Week; requests: number }
   | { state: 'complete' | 'partial'; week: Week; requests: number };
 
 type Deps = {
@@ -57,7 +57,8 @@ export async function collect(d: Deps): Promise<CollectResult> {
   const prevWeek = addWeeks(week, -1);
 
   const existing = store.manifest(week);
-  if (existing?.status === 'complete') return { state: 'up-to-date', week };
+  // 이미 끝난 주는 카드 후보의 답변 원문만 다시 확인해, 빠진 것이 있을 때만 받는다(카드 고르기 규칙이 바뀐 경우 등).
+  const fillOnly = existing?.status === 'complete';
 
   const nowIso = () => d.now().toISOString();
   const m: Manifest = existing ?? {
@@ -76,18 +77,21 @@ export async function collect(d: Deps): Promise<CollectResult> {
     staleResponses: [],
     errors: [],
   };
-  m.status = 'collecting';
-  m.stop = null;
+  if (!fillOnly) {
+    m.status = 'collecting';
+    m.stop = null;
+  }
   const save = () => {
     m.updatedAt = nowIso();
     store.saveManifest(m);
   };
-  store.writeJson(store.weekRel(week, rel.runs), { request: { path: '/runs', query: {} }, fetchedAt: nowIso(), status: 200, etag: null, stale, body: runs });
+  if (!fillOnly) store.writeJson(store.weekRel(week, rel.runs), { request: { path: '/runs', query: {} }, fetchedAt: nowIso(), status: 200, etag: null, stale, body: runs });
 
-  // 이미 받은 파일은 다시 부르지 않는다. 없는 자료(404)는 기록하고 넘어간다.
+  // 이미 받은 파일과 없다고 기록한 자료(404 등)는 다시 부르지 않는다. 없는 자료는 기록하고 넘어간다.
   const fetchOnce = async <T>(r: string, path: string, query: Query = {}): Promise<T | null> => {
     const have = store.body<T>(week, r);
     if (have !== null) return have;
+    if (m.errors.some((e) => e.rel === r)) return null;
     try {
       const res = await client.get<T>(path, query);
       store.save(week, r, res, nowIso());
@@ -111,6 +115,43 @@ export async function collect(d: Deps): Promise<CollectResult> {
     store.writeJson(store.weekRel(week, toRel), s);
     return true;
   };
+
+  const cardAnswers = async (): Promise<void> => {
+    const c = cfg.collect;
+    // 카드 후보 카테고리만 질문 목록과 대표 질문의 답변 원문을 받는다.
+    // 답변 유무 조건 없이 고른 카드의 카테고리를 먼저 받아, 답변이 없어 카드에서 빠지는 후보를 줄인다.
+    const report = buildReport(loadWeek(store, week), cfg, { requireAnswers: false });
+    const candidateKeys = cardQuestionKeys(report.all, report.cards, cfg.cards.max * c.cardQuestionsPerCard);
+    for (const key of candidateKeys) {
+      const qs = await fetchOnce<CategoryQuestionsResponse>(rel.questions(key), `/categories/${key}/questions`, { limit: c.categoryQuestionsLimit });
+      const ranked = [...(qs?.questions ?? [])].filter((q) => q.status === 'active' && q.region_id === null).sort((a, b) => b.rank.score - a.rank.score);
+      // 대표 질문의 답변이 모두 비었으면(실패, 빈 응답) 다음 질문을 받는다. 질문 수는 cardQuestionTries까지.
+      let firstGot: string | null = null;
+      for (const q of ranked.slice(0, c.cardQuestionTries)) {
+        const got = await fetchOnce<QuestionResultsResponse>(rel.questionResults(q.slug), `/questions/${q.slug}/results`);
+        if (!got) continue;
+        firstGot ??= q.slug;
+        if (hasAnswerText(got)) {
+          firstGot = q.slug;
+          break;
+        }
+      }
+      if (firstGot) m.cardQuestions[key] = firstGot;
+    }
+    save();
+  };
+
+  if (fillOnly) {
+    const before = m.requests;
+    try {
+      await cardAnswers();
+    } catch (err) {
+      if (!(err instanceof QuotaStop)) throw err;
+      save();
+      say(err.message);
+    }
+    return { state: 'up-to-date', week, requests: m.requests - before };
+  }
 
   try {
     await fetchOnce('models.json', '/models');
@@ -161,28 +202,7 @@ export async function collect(d: Deps): Promise<CollectResult> {
       save();
     }
 
-    // 카드 후보 카테고리만 질문 목록과 대표 질문의 답변 원문을 받는다.
-    // 답변 유무 보정 없이 고른 카드의 카테고리를 먼저 받아, 고른 카드에 답변 발췌가 빠지지 않게 한다.
-    const report = buildReport(loadWeek(store, week), cfg, { preferAnswers: false });
-    const candidateKeys = cardQuestionKeys(report.all, report.cards, cfg.cards.max * c.cardQuestionsPerCard);
-    for (const key of candidateKeys) {
-      const qs = await fetchOnce<CategoryQuestionsResponse>(rel.questions(key), `/categories/${key}/questions`, { limit: c.categoryQuestionsLimit });
-      const ranked = [...(qs?.questions ?? [])].filter((q) => q.status === 'active' && q.region_id === null).sort((a, b) => b.rank.score - a.rank.score);
-      // 대표 질문의 답변이 모두 비었으면(실패, 빈 응답) 다음 질문을 받는다. 질문 수는 cardQuestionTries까지.
-      let firstGot: string | null = null;
-      for (const q of ranked.slice(0, c.cardQuestionTries)) {
-        const got = await fetchOnce<QuestionResultsResponse>(rel.questionResults(q.slug), `/questions/${q.slug}/results`);
-        if (!got) continue;
-        firstGot ??= q.slug;
-        if (hasAnswerText(got)) {
-          firstGot = q.slug;
-          break;
-        }
-      }
-      if (firstGot) m.cardQuestions[key] = firstGot;
-    }
-    save();
-
+    await cardAnswers();
     m.status = 'complete';
     m.finishedAt = nowIso();
     save();

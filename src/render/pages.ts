@@ -6,7 +6,7 @@ import { KIND_LABEL, KIND_ORDER, KIND_SHORT } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
 import { esc } from '../util/html.ts';
 import { withModel } from '../util/surface.ts';
-import { formatInt, formatPct, josa } from '../util/korean.ts';
+import { formatInt, formatPct } from '../util/korean.ts';
 import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
 import { barsSvg, rankLineSvg } from './svg.ts';
 import { TYPE_HINT, TYPE_LABEL } from '../cards/templates.ts';
@@ -16,6 +16,8 @@ export type WeekBuild = {
   data: WeekData;
   cards: Card[];
   candidates: number;
+  // 답변 원문이 있어 카드로 고를 수 있는 후보 수
+  eligible: number;
   leaderChanges: string[];
 };
 
@@ -104,7 +106,7 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
       ` 화면은 수집한 응답으로 미리 만든 것이라 열 때마다 API를 부르지 않습니다.</p>`,
   );
   lines.push(
-    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
+    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 AI 답변 원문이 있는 ${wb.eligible}건에서 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
   );
 
   if (isIndex) {
@@ -454,7 +456,7 @@ export function aboutPage(site: Site): string {
 <li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)를 로그로 눌러 ${c.score.interestFloor}에서 1 사이로 맞춘 값입니다.</li>
 <li>순위 높이: 1을 해당 브랜드 순위의 제곱근으로 나눈 값입니다. 특정 브랜드가 없는 카드는 ${c.score.rankHeightFallback}을 씁니다.</li>
 <li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 후보가 있는 종류는 중요도가 높은 카드를 ${c.cards.minPerKind}장까지 먼저 넣고 나머지를 중요도 순으로 채우며, 종류별 상한(${KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${c.cards.maxPerKind[k]}장`).join(', ')})과 한 카테고리 ${c.cards.maxPerCategory}장 상한을 지킵니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
-<li>답변 원문은 숫자 변화의 근거이므로, 발췌할 답변이 없는 후보는 카드를 고르는 순서에서만 중요도에 ${josa(String(c.cards.noAnswerWeight), '을/를')} 곱해 뒤로 미룹니다(예시 초기값, 조정 가능). 카드에 적는 중요도와 카드 순서는 원래 값을 씁니다.</li>
+<li>답변 원문은 숫자 변화의 근거이므로, 발췌할 AI 답변이 없는 후보는 카드로 고르지 않습니다. 이 조건이 종류별 최소 장수보다 앞서므로, 답변을 받지 못한 종류는 카드가 최소 장수보다 적거나 없을 수 있습니다.</li>
 </ul>
 
 <h2>GenRank 원값과 자체 계산값</h2>

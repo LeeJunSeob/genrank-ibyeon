@@ -53,7 +53,7 @@ export async function runCollect(o: Options): Promise<RunResult> {
   });
   try {
     const result = await collect({ client, store, cfg, now, sleep: (o.clock ?? realClock).sleep, say });
-    if (result.state === 'complete' || result.state === 'partial') say(`오늘 남은 예산 ${budget.remaining()}건.`);
+    if (result.state === 'complete' || result.state === 'partial' || (result.state === 'up-to-date' && result.requests > 0)) say(`오늘 남은 예산 ${budget.remaining()}건.`);
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

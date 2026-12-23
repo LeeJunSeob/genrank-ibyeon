@@ -273,20 +273,17 @@ test('AI 서비스 간 분열: 차이가 기준을 넘어도 표본이 작아 �
   assert.equal(detectServiceSplit(matrix([{ name: '큼', rank: 2, mentions: [100, 40, 70] }], 200), d, '2026-12-13').length, 1);
 });
 
-test('카드 고르기: 답변 원문이 없는 후보는 고르는 순서만 뒤로 밀고 카드에 적는 중요도는 그대로 둔다', () => {
-  const mk = (i: number, importance: number) =>
-    ({ anomaly: { kind: 'rank', categoryKey: `rank-${i}`, sub: 'leader', entity: { slug: `e${i}` } } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
-  const scored = [mk(0, 0.9), mk(1, 0.7), mk(2, 0.6), mk(3, 0.3)];
-  const cards = { ...config.cards, max: 2, minPerKind: 0 };
-  const noAnswer = new Set(['rank-0', 'rank-3']);
-  const weight = (s: (typeof scored)[number]) => (noAnswer.has(s.anomaly.categoryKey) ? 0.5 : 1);
-  // 0.9 x 0.5 = 0.45는 답변이 있는 0.7, 0.6보다 낮아 빠진다
-  assert.deepEqual(selectCards(scored, cards, weight).map((s) => s.anomaly.categoryKey), ['rank-1', 'rank-2']);
-  // 보정해도 앞서면(0.9 x 0.8 = 0.72) 그대로 고르고, 순서와 중요도는 원래 값을 쓴다
-  const picked = selectCards(scored, cards, (s) => (noAnswer.has(s.anomaly.categoryKey) ? 0.8 : 1));
-  assert.deepEqual(picked.map((s) => [s.anomaly.categoryKey, s.importance]), [['rank-0', 0.9], ['rank-1', 0.7]]);
-  // 보정이 없으면 예전과 같다
-  assert.deepEqual(selectCards(scored, cards).map((s) => s.anomaly.categoryKey), ['rank-0', 'rank-1']);
+test('카드 고르기: 답변 원문이 없는 후보는 중요도가 높아도, 종류별 최소 장수를 채우지 못해도 고르지 않는다', () => {
+  const mk = (kind: Anomaly['kind'], i: number, importance: number) =>
+    ({ anomaly: { kind, categoryKey: `${kind}-${i}`, sub: 'leader', entity: { slug: `e${i}` } } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
+  const scored = [mk('rank', 0, 0.9), mk('rank', 1, 0.7), mk('rank', 2, 0.6), mk('citation', 3, 0.5), mk('citation', 4, 0.3)];
+  const cards = { ...config.cards, max: 4, minPerKind: 2 };
+  const noAnswer = new Set(['rank-0', 'citation-3', 'citation-4']);
+  const picked = selectCards(scored, cards, (s) => !noAnswer.has(s.anomaly.categoryKey));
+  // 답변이 없는 rank-0(0.9)과 출처 이동 두 장은 빠지고, 출처 이동은 최소 2장 규칙이 있어도 0장이다
+  assert.deepEqual(picked.map((s) => [s.anomaly.categoryKey, s.importance]), [['rank-1', 0.7], ['rank-2', 0.6]]);
+  // 조건이 없으면 예전과 같다
+  assert.deepEqual(selectCards(scored, cards).map((s) => s.anomaly.categoryKey), ['rank-0', 'rank-1', 'citation-3', 'citation-4']);
 });
 
 test('수집할 답변 카테고리: 고른 카드의 카테고리를 먼저, 지역 이변은 빼고 중요도 순으로 상한까지 채운다', () => {

@@ -128,6 +128,33 @@ test('이미 끝난 주는 /runs 한 번만 부르고 멈춘다', async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+test('이미 끝난 주라도 카드 후보의 답변 원문이 빠졌으면 그것만 받고, 받은 파일은 다시 부르지 않는다', async () => {
+  const { store, dir } = tempStore(false);
+  await run(store, 2000).promise;
+  const m = store.manifest(WEEK)!;
+  const [key, slug] = Object.entries(m.cardQuestions)[0];
+  // 한 카테고리의 질문 목록과 답변 원문을 지운 상태(카드 고르기 규칙이 바뀌어 새 후보가 생긴 경우와 같다)
+  rmSync(join(dir, 'weeks', WEEK, rel.questions(key)));
+  rmSync(join(dir, 'weeks', WEEK, rel.questionResults(slug)));
+  delete m.cardQuestions[key];
+  store.saveManifest(m);
+
+  const fill = run(store, 2000);
+  const r = await fill.promise;
+  assert.equal(r.state, 'up-to-date');
+  assert.ok(r.state === 'up-to-date' && r.requests > 0);
+  const others = fill.api.calls.filter((k) => !k.startsWith('/runs'));
+  assert.ok(others.length > 0 && others.every((k) => k.startsWith(`/categories/${key}/questions`) || k.startsWith('/questions/')), others.join(', '));
+  assert.ok(others.length <= 1 + config.collect.cardQuestionTries);
+  assert.equal(store.manifest(WEEK)!.status, 'complete');
+  assert.equal(store.manifest(WEEK)!.cardQuestions[key], slug);
+
+  const again = run(store, 2000);
+  assert.equal((await again.promise).state, 'up-to-date');
+  assert.deepEqual(again.api.calls, [requestKey('/runs', { language: 'ko', weeks: '4' })]);
+  rmSync(dir, { recursive: true, force: true });
+});
+
 test('실행 상태: 완료 주와 그 뒤 진행 중인 주를 구분한다', () => {
   const status = JSON.parse(readFileSync(join(FIX, 'status.json'), 'utf8')) as { runs: RunsResponse };
   const s = runState(status.runs);
@@ -203,7 +230,7 @@ test('답변 원문: 고른 카드의 카테고리는 모두 받고, 대표 질�
   assert.equal(m.cardQuestions['apps-dating'], 'apps-dating-choose');
 
   const data = loadWeek(store, WEEK);
-  const pure = buildReport(data, config, { preferAnswers: false });
+  const pure = buildReport(data, config, { requireAnswers: false });
   for (const s of pure.cards.filter((x) => x.anomaly.kind !== 'regional')) {
     assert.ok(m.cardQuestions[s.anomaly.categoryKey], `${s.anomaly.categoryKey} 카드의 답변을 받지 않았습니다`);
   }

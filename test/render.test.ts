@@ -70,7 +70,7 @@ test('화면 문구에 줄표, 가운뎃점, 이모지를 쓰지 않는다', () 
 
 test('빈 결과와 데이터 없음 상태를 따로 보인다', () => {
   const latest = site.latest!;
-  const empty = reportPage(site, { ...latest, cards: [], candidates: 0 }, { root: '', isIndex: true });
+  const empty = reportPage(site, { ...latest, cards: [], candidates: 0, eligible: 0 }, { root: '', isIndex: true });
   assert.ok(empty.includes('기준을 넘은 이변이 없습니다'));
   const none = reportPage({ ...site, weeks: [], latest: null }, null, { root: '', isIndex: true });
   assert.ok(none.includes('아직 확정된 측정 주의 자료가 없습니다'));

@@ -57,10 +57,9 @@ export function scoreAll(anomalies: Anomaly[], categories: Category[], cfg: Conf
 
 // 카드 고르기: 후보가 있는 종류마다 중요도가 높은 것을 minPerKind장까지 먼저 넣고,
 // 나머지는 중요도 순으로 채운다. 종류별 상한(maxPerKind)과 카테고리당 상한(maxPerCategory)을 지킨다.
-// weight를 주면 고르는 순서에만 중요도 x weight를 쓴다(답변 원문이 없는 후보를 뒤로 미룰 때). 카드에 적는 중요도와 카드 순서는 그대로다.
-export function selectCards(scored: Scored[], c: Config['cards'], weight: (s: Scored) => number = () => 1): Scored[] {
-  const w = new Map(scored.map((s) => [s, s.importance * weight(s)]));
-  const sorted = [...scored].sort((a, b) => w.get(b)! - w.get(a)! || b.importance - a.importance || idOf(a).localeCompare(idOf(b)));
+// eligible을 주면 그 조건을 통과한 후보만 고른다(답변 원문을 발췌할 수 없는 후보를 뺄 때). 이 조건이 종류별 최소 장수보다 앞선다.
+export function selectCards(scored: Scored[], c: Config['cards'], eligible: (s: Scored) => boolean = () => true): Scored[] {
+  const sorted = scored.filter(eligible).sort((a, b) => b.importance - a.importance || idOf(a).localeCompare(idOf(b)));
   const picked: Scored[] = [];
   const perCat = new Map<string, number>();
   const perKind = new Map<string, number>();

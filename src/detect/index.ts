@@ -45,16 +45,17 @@ export function detectAll(data: WeekData, cfg: Config): Anomaly[] {
   return out;
 }
 
-export type WeekReport = { all: Scored[]; cards: Scored[] };
+// eligible: 카드로 고를 수 있는 후보(답변 원문을 발췌할 수 있는 후보). all은 기준을 넘은 후보 전체다.
+export type WeekReport = { all: Scored[]; eligible: Scored[]; cards: Scored[] };
 
-// preferAnswers: 답변 원문을 발췌할 수 없는 후보는 고르는 순서에서 중요도에 cards.noAnswerWeight를 곱해 뒤로 미룬다.
-// 수집 단계는 답변을 받을 카테고리를 정하려고 이 보정 없이 고른다.
-export function buildReport(data: WeekData, cfg: Config, opts: { preferAnswers?: boolean } = {}): WeekReport {
+// requireAnswers: 답변 원문을 발췌할 수 없는 후보는 카드로 고르지 않는다. 이 규칙이 종류별 최소 장수보다 앞선다.
+// 수집 단계는 답변을 받을 카테고리를 정하려고 이 조건 없이 고른다.
+export function buildReport(data: WeekData, cfg: Config, opts: { requireAnswers?: boolean } = {}): WeekReport {
   const anomalies = detectAll(data, cfg);
   const all = scoreAll(anomalies, data.categories?.categories ?? [], cfg);
-  const prefer = opts.preferAnswers ?? true;
-  const weight = (s: Scored) => (!prefer || hasAnswerEvidence(s.anomaly, data) ? 1 : cfg.cards.noAnswerWeight);
-  return { all, cards: selectCards(all, cfg.cards, weight) };
+  const require = opts.requireAnswers ?? true;
+  const ok = (s: Scored) => !require || hasAnswerEvidence(s.anomaly, data);
+  return { all, eligible: all.filter(ok), cards: selectCards(all, cfg.cards, ok) };
 }
 
 // 지난주 저장분과 견줘 1위가 바뀐 카테고리(/categories의 leaders, GenRank 원값 대조)

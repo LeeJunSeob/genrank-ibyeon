@@ -128,9 +128,9 @@ test('지난주 저장분이 없는 첫 주에만 나머지 카테고리의 순�
 test('순위표에서 지난주 1위 찾기: 그대로, 교체, 표 밖으로 밀림, 비교 불가를 나눈다', () => {
   const t = (rows: [string, number, number | null][]) =>
     ({ rankings: rows.map(([name, rank, previous_rank]) => ({ id: name, slug: name, name, rank, score: 1, previous_rank })) }) as unknown as CategoryRankingsResponse;
-  assert.deepEqual(leaderFromRankings(t([['가', 1, 1], ['나', 2, 2]])), { now: '가', prev: '가', changed: false });
-  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['가', 2, 1]])), { now: '나', prev: '가', changed: true });
-  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['다', 2, 3]])), { now: '나', prev: null, changed: true });
+  assert.deepEqual(leaderFromRankings(t([['가', 1, 1], ['나', 2, 2]])), { nowId: '가', now: '가', prevId: '가', prev: '가', changed: false });
+  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['가', 2, 1]])), { nowId: '나', now: '나', prevId: '가', prev: '가', changed: true });
+  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['다', 2, 3]])), { nowId: '나', now: '나', prevId: null, prev: null, changed: true });
   assert.equal(leaderFromRankings(t([['나', 1, null], ['다', 2, null]])), null);
 });
 

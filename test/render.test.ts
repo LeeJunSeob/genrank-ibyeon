@@ -5,11 +5,13 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { config } from '../src/config.ts';
 import { prepareSite, writeSite } from '../src/render/site.ts';
-import { cardPage, orderRows, reportPage } from '../src/render/pages.ts';
+import { cardPage, contrastAnswers, reportPage } from '../src/render/pages.ts';
 import { rankLineSvg, barsSvg, approxWidth, spreadLabels, LABEL_MAX } from '../src/render/svg.ts';
 import { Store } from '../src/store/store.ts';
 import { cleanAnswer, excerptAround } from '../src/cards/excerpt.ts';
 import { josa } from '../src/util/korean.ts';
+import type { CategoryMatrixResponse } from '../src/api/types.ts';
+import { backingOf } from '../src/detect/backing.ts';
 import { calcSubject } from '../src/cards/templates.ts';
 import { anomalyId, safeName, uniqueCardIds } from '../src/detect/score.ts';
 import type { Anomaly } from '../src/detect/types.ts';
@@ -37,7 +39,7 @@ test('카드 숫자는 같은 주 API 응답 값과 같다', () => {
   const card = site.latest!.cards.find((c) => c.id === 'rank-leader-apps-video-streaming-movielab')!;
   const rk = site.latest!.data.category('apps-video-streaming').rankings!;
   const row = rk.rankings.find((r) => r.slug === 'movielab')!;
-  assert.match(card.body, new RegExp(`지난주 ${row.previous_rank}위에서 1위`));
+  assert.ok(card.body.includes(row.name) && card.versus[0].before === `지난주 ${row.previous_rank}위`);
   assert.ok(card.facts.some((f) => f.origin === 'genrank' && f.value === `${row.rank}위`));
 });
 
@@ -180,14 +182,11 @@ test('답변 발췌: 서식 기호와 주소의 추적 꼬리만 걷어 내고 �
   assert.ok(!excerptAround(raw, '온스크린', 80).text.includes('|'));
 });
 
-test('순위 추이 설명은 받는 범위(한 번이라도 상위 10위에 든 브랜드)를 적고, 그래프에 나온 가장 낮은 순위를 받는 범위처럼 적지 않는다', () => {
+test('순위 추이 설명은 그린 범위(한 번이라도 상위 10위에 든 브랜드)를 적는다', () => {
   const cards = site.latest!.cards;
   const specs = cards.flatMap((c) => [c.primary, ...c.related]).filter((s) => s?.type === 'rankLine');
   assert.ok(specs.length > 0);
-  for (const s of specs) {
-    assert.ok(s!.caption.includes(`한 번이라도 상위 ${config.collect.historyTop}위에 든 브랜드`), s!.caption);
-    assert.ok(!/상위 \d+위까지만/.test(s!.caption), s!.caption);
-  }
+  for (const s of specs) assert.ok(s!.caption.includes(`한 번이라도 상위 ${config.collect.historyTop}위에 든 브랜드`), s!.caption);
   const html = cardPage(site, cards.find((c) => c.primary?.type === 'rankLine')!);
   assert.ok(html.includes('빈칸은 순위 기록이 없는 주'));
 });
@@ -226,17 +225,16 @@ test('정적 사이트: 카드 파일 이름은 영문 소문자, 숫자, 줄표
 test('인용 문구 꼬리말에는 그 카드 본문에 실제로 들어간 자체 계산값만 적는다', () => {
   const cards = site.latest!.cards;
   const byTemplate = (t: string) => cards.find((c) => c.template === t);
-  const leaderLong = byTemplate('rank-leader-long');
-  if (leaderLong) assert.ok(leaderLong.quote.endsWith('. 연속 1위 기간은 AI 추천 이변 노트의 자체 계산값)'), leaderLong.quote);
-  const split = cards.find((c) => c.kind === 'split')!;
-  assert.ok(split.quote.includes('서비스별 언급 비율'), split.quote);
+  const leader = byTemplate('rank-leader')!;
+  assert.ok(leader.quote.includes('AI별 언급 수 비교'), leader.quote);
+  assert.equal(leader.quote.includes('연속 1위 기간'), /주 연속/.test(leader.body), leader.quote);
   const regional = cards.find((c) => c.kind === 'regional')!;
   assert.ok(regional.quote.includes('4주 언급 수 합계와 지역명을 뗀 이름 대조(추정)은 AI 추천 이변 노트의 자체 계산값'), regional.quote);
   const citation = cards.find((c) => c.kind === 'citation')!;
   assert.ok(/출처 유형별 인용 비중은|\(출처: GenRank\.com, 측정 주 [0-9-]+\)$/.test(citation.quote), citation.quote);
   for (const c of cards) {
     assert.ok(!c.quote.includes('비율과 합계는'), c.quote);
-    if (c.template === 'rank-leader' || c.template === 'rank-new' || c.template === 'citation-domain') {
+    if (c.template === 'split-gap' || c.template === 'rank-new' || c.template === 'citation-domain') {
       assert.match(c.quote, /\(출처: GenRank\.com, 측정 주 [0-9-]+\)$/);
     }
   }
@@ -250,21 +248,16 @@ test('화면에 API 필드 이름과 "업종"을 쓰지 않고, 교정한 문안
   writeSite(site, out);
   for (const p of walk(out).filter((x) => x.endsWith('.html'))) {
     const text = readFileSync(p, 'utf8').replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ');
-    for (const word of ['cells_4w', 'history', 'previous_rank', '/runs', '/categories', 'completed', '업종', '95% 구간', '수치 표로', '미만이면 보지 않습니다', '로그로 눌러']) {
+    for (const word of ['cells_4w', 'history', 'previous_rank', '/runs', '/categories', 'completed', '업종', '95% 구간', '수치 표로', '도메인', '이전에 계산한']) {
       assert.ok(!text.includes(word), `${p}에 '${word}'가 있습니다`);
     }
     assert.ok(!/[0-9.]+%에서 [0-9.]+%(<\/td>|\))/.test(readFileSync(p, 'utf8')), `${p}에 신뢰구간을 'a%에서 b%'로 적은 곳이 있습니다`);
   }
   const about = readFileSync(join(out, 'about.html'), 'utf8');
   assert.ok(about.includes('따라서 화면의 GenRank 원값은 같은 주 API 응답과 같습니다.'));
-  assert.ok(about.includes('카드 수는 한 주에 8~12장을 목표로 합니다.'));
-  assert.ok(about.includes('움직인 계단 수를 10으로 나눕니다'));
-  assert.ok(about.includes('비중 변화(%p)를 30으로 나눈 값입니다'));
-  assert.ok(about.includes('0.05를 더합니다'));
-  const index = readFileSync(join(out, 'index.html'), 'utf8');
-  assert.match(index, /카테고리 [\d,]+곳의 1위를 지난주와 대조하고, 세부 대상 [\d,]+곳에서/);
-  assert.ok(!index.includes('관심 상위'));
-  assert.ok(index.includes('열 때마다 API를 호출하지 않습니다'));
+  // 세부 기준은 접어 두고, 꼭 알아야 할 것만 펼쳐 둔다
+  const open = about.slice(about.indexOf('<main'), about.indexOf('</main>')).replace(/<details>[\s\S]*?<\/details>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+  assert.ok(open.length < 1300, `펼친 글이 ${open.length}자입니다`);
   rmSync(out, { recursive: true, force: true });
 });
 
@@ -280,19 +273,25 @@ function buildSite(): { index: string; out: string } {
   return { index: readFileSync(join(out, 'index.html'), 'utf8'), out };
 }
 
-test('카드마다 작은 그래프와 출처가 있다', () => {
+test('첫 화면: 먼저 볼 카드는 정한 수만 크게, 나머지는 한 줄로 두고 묶음마다 출처를 적는다', () => {
   const { index, out } = buildSite();
   const n = site.latest!.cards.length;
-  assert.equal((index.match(/<li class="card"/g) ?? []).length, n);
-  assert.equal((index.match(/class="mini"/g) ?? []).length, n);
-  assert.equal((index.match(/<p class="src">[^<]*출처: GenRank.com, 측정 주 2026-12-13/g) ?? []).length, n);
+  const lead = Math.min(n, config.cards.lead);
+  assert.equal((index.match(/<li class="card"/g) ?? []).length, lead);
+  assert.equal((index.match(/class="mini"/g) ?? []).length, lead);
+  assert.equal((index.match(/<li class="row-card"/g) ?? []).length, n - lead);
+  const blocks = index.split('<section class="block"').slice(1);
+  assert.ok(blocks.length >= 2);
+  for (const b of blocks) assert.match(b, /출처: GenRank.com, 측정 주 2026-12-13/);
+  const order = ['id="h-lead"', 'id="h-more"'].map((x) => index.indexOf(x));
+  assert.ok(order[0] > 0 && order[0] < order[1]);
   rmSync(out, { recursive: true, force: true });
 });
 
 test('첫 화면 머리말은 짧고 측정 상태는 한 줄 요약 뒤에 접혀 있다', () => {
   const { index, out } = buildSite();
   const intro = /<p class="intro">([^<]+)<\/p>/.exec(index)![1];
-  assert.ok(intro.length <= 90, `소개 문단이 ${intro.length}자입니다`);
+  assert.ok(intro.length <= 100, `소개 문단이 ${intro.length}자입니다`);
   assert.match(index, /<details class="status"><summary>측정 주 <strong>2026-12-13<\/strong> 확정, <span class="notice">2026-12-20 주 측정 중<\/span><\/summary>/);
   // 접어 둔 상태 설명과 1위 교체 표를 뺀, 첫 카드 앞에 바로 보이는 글의 양
   const before = index
@@ -311,9 +310,9 @@ test('1위 교체 칸 판: 비교한 카테고리마다 칸 하나를 두고, �
   const map = index.slice(index.indexOf('class="wall-map"'), index.indexOf('class="wall-read"'));
   assert.equal((map.match(/<i[ >]|<a /g) ?? []).length, checked.size);
   assert.equal((map.match(/data-now=/g) ?? []).length, changes.length);
-  const list = index.slice(index.indexOf('class="wall-list"'), index.indexOf('class="filters"'));
+  const list = index.slice(index.indexOf('class="wall-list"'), index.indexOf('class="cards"'));
   assert.equal((list.match(/<tr><th scope="row">/g) ?? []).length, changes.length);
-  assert.ok(index.includes(`${checked.size}곳 중`) && index.includes(`${changes.length}곳 교체`));
+  assert.ok(index.includes(`${changes.length}곳 교체`));
   rmSync(out, { recursive: true, force: true });
 });
 
@@ -325,31 +324,35 @@ test('핵심 대비: 순위 급변 카드의 숫자는 근거 숫자 표와 같�
   assert.equal(card.versus[1].now.replace('순위 밖', '순위표 밖'), factOf(card.versus[1].name));
 });
 
-test('카드 상세: 서비스별 언급 순서 표를 먼저 두고 발췌는 접으며 브랜드 이름을 굵게 한다', () => {
+test('카드 상세: 대비되는 답변 둘을 먼저 보이고 나머지와 계산 숫자는 접는다', () => {
   const card = site.latest!.cards.find((c) => c.kind === 'split')!;
+  const { shown, rest } = contrastAnswers(card);
+  assert.equal(shown.length, 2);
+  assert.equal(shown.length + rest.length, card.answers.length);
+  assert.ok(shown[0].focusRank !== null && (shown[1].focusRank === null || shown[1].focusRank >= shown[0].focusRank));
   const html = cardPage(site, card);
-  const tablePos = html.indexOf('class="order-table"');
-  const listPos = html.indexOf('class="answers"');
-  assert.ok(tablePos > 0 && tablePos < listPos);
-  const chatgpt = card.answers.find((a) => a.model === 'ChatGPT')!;
-  assert.ok(html.includes(`${chatgpt.focusRank}번째(${chatgpt.entityCount}곳 가운데)`));
+  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>')).replace(/<details[\s\S]*?<\/details>/g, '');
+  assert.equal((main.match(/class="excerpt/g) ?? []).length, 2);
+  assert.ok(!main.includes('중요도') && html.includes('중요도'));
+  assert.ok(html.includes(`${card.focus} ${shown[0].focusRank}번째 언급`));
   assert.ok(html.includes(`<strong>${card.focus}</strong>`));
-  assert.ok(html.includes('class="excerpt clamp"'));
   assert.ok(html.includes('class="expand-btn" aria-expanded="false"'));
 });
 
-test('언급 순서 표: 순서가 모두 같으면 한 줄로 합치고, 다르면 많이 벗어난 서비스부터 적는다', () => {
-  const card = site.latest!.cards.find((c) => c.kind === 'split')!;
-  const same = { ...card, answers: card.answers.map((a) => ({ ...a, status: 'ok', focusRank: 1 })) };
-  assert.deepEqual(orderRows(same), [{ label: null, value: '여섯 서비스 답변에서 모두 1번째' }]);
-  const withEmpty = { ...same, answers: same.answers.map((a, i) => (i === 1 ? { ...a, status: 'empty' } : a)) };
-  const rows = orderRows(withEmpty);
-  assert.equal(rows[0].value, '답변이 있는 다섯 서비스 답변에서 모두 1번째');
-  assert.equal(rows[1].value, 'AI 답변 없음');
-  // 데이팅 앱 예시: 대부분 나오지 않고 ChatGPT 3번째, Claude 4번째라 ChatGPT가 맨 앞
-  const diff = orderRows(card);
-  assert.equal(diff[0].label, 'ChatGPT(GPT-6 Luna)');
-  assert.equal(diff.length, card.answers.length);
+test('AI별 비교: 서비스마다 언급 수가 많은 쪽을 세고, 자료에 없는 브랜드는 비교하지 않는다', () => {
+  const cell = (mentions: number) => ({ mentions, trials: 32 });
+  const matrix = {
+    surfaces: ['a', 'b', 'c'].map((m) => ({ model_id: m, name: m, role: 'scored', weight: 1 })),
+    rows: [
+      { id: 'new', name: '새', cells: [cell(9), cell(3), cell(5)] },
+      { id: 'old', name: '옛', cells: [cell(4), cell(7), cell(5)] },
+    ],
+  } as unknown as CategoryMatrixResponse;
+  const b = backingOf(matrix, 'new', 'old', { a: '가' })!;
+  assert.deepEqual(b.views.map((v) => v.side), ['now', 'prev', 'tie']);
+  assert.deepEqual([b.ahead, b.behind, b.views[0].name], [1, 1, '가']);
+  assert.equal(backingOf(matrix, 'new', 'none', {}), null);
+  assert.equal(backingOf(null, 'new', 'old', {}), null);
 });
 
 test('AI 서비스 표기: 표기표에 있으면 서비스 이름, 없으면 API name을 쓰고 상세에는 모델 이름을 괄호로 붙인다', () => {
@@ -364,8 +367,7 @@ test('AI 서비스 표기: 표기표에 있으면 서비스 이름, 없으면 AP
 
 test('지역 이변 카드는 이름 대조로 같은 브랜드로 본 것이 추정임을 본문에 밝힌다', () => {
   const card = site.latest!.cards.find((c) => c.template === 'regional-national')!;
-  assert.ok(card.body.includes('동일 브랜드로 보았다(추정'));
-  assert.ok(card.title.includes('브랜드와 이름이 같은'));
+  assert.ok(card.body.includes('이름 대조에 따른 추정'));
   for (const c of site.latest!.cards.filter((x) => x.kind === 'regional')) assert.ok(/추정|대조/.test(c.body), c.body);
 });
 

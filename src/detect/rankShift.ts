@@ -30,6 +30,12 @@ export function leaderTenure(history: CategoryHistoryResponse, entityId: string,
   return n;
 }
 
+// 새 1위가 endWeek 이전에 마지막으로 1위였던 주
+export function lastLed(history: CategoryHistoryResponse, entityId: string, endWeek: string): string | null {
+  const weeks = history.points.filter((p) => p.entity_id === entityId && p.rank === 1 && p.week_start < endWeek).map((p) => p.week_start);
+  return weeks.sort().at(-1) ?? null;
+}
+
 export function detectRankShift({ rankings, history, cfg }: Input): RankAnomaly[] {
   if (!rankings || rankings.rankings.length === 0) return [];
   const { topN, bigMoveMin, newEntryMaxRank } = cfg.rank;
@@ -43,7 +49,7 @@ export function detectRankShift({ rankings, history, cfg }: Input): RankAnomaly[
 
   const rows = rankings.rankings;
   const out: RankAnomaly[] = [];
-  const base = { kind: 'rank' as const, categoryKey: rankings.category.key, week, previousWeek: prevWeek };
+  const base = { kind: 'rank' as const, categoryKey: rankings.category.key, week, previousWeek: prevWeek, lastLedWeek: null, backing: null };
   const ref = (r: { id: string; slug: string; name: string }) => ({ id: r.id, slug: r.slug, name: r.name });
 
   const leader = rows.find((r) => r.rank === 1);
@@ -66,6 +72,7 @@ export function detectRankShift({ rankings, history, cfg }: Input): RankAnomaly[
       previousRank: leader.previous_rank,
       displaced,
       tenureWeeks: displaced && history ? leaderTenure(history, displaced.id, prevWeek, cfg.methodologyContinuity) : null,
+      lastLedWeek: history ? lastLed(history, leader.id, prevWeek) : null,
     });
   }
 

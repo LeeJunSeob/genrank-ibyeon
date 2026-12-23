@@ -5,7 +5,7 @@ export const config = {
   api: {
     baseUrl: 'https://www.genrank.com/api/v2',
     language: 'ko',
-    // 대회 키는 분당 20건이다. 여유를 두어 18건으로 조절한다.
+    // 대회 키는 분당 30건이다. 여유를 두어 18건으로 조절한다.
     perMinute: 18,
     // 대회 키는 하루 1,000건이다. 재시도와 시험 호출 몫으로 100건을 남긴다.
     dailyBudget: 900,
@@ -20,7 +20,7 @@ export const config = {
     // 세부 지표(rankings, matrix, citations)를 받는 카테고리 수
     targetCount: 120,
     // 세부 대상 가운데 1위 교체 카테고리에 먼저 주는 자리의 상한
-    leaderChangeShare: 0.5,
+    leaderChangeShare: 0.8,
     historyWeeks: 26,
     historyTop: 10,
     rankingsLimit: 50,
@@ -34,9 +34,9 @@ export const config = {
     regionalQuestionLimit: 40,
     // 답변 원문을 받을 카테고리 수 = 카드 최대 장수(cards.max) x 이 값. 고른 카드의 카테고리를 먼저, 나머지는 중요도 순으로 채운다.
     cardQuestionsPerCard: 2,
-    // 한 카테고리에서 답변 원문을 받아 볼 질문 수. 앞 질문의 답변이 모두 비었을 때만 다음 질문을 받는다.
+    // 한 카테고리에서 답변 원문을 받아 볼 질문 수. 앞 질문의 답변이 모두 비었거나 카드 브랜드가 나오지 않았을 때만 다음 질문을 받는다.
     // 카테고리마다 질문 목록 1건과 답변 최대 이 값만큼을 부르므로 이 단계의 호출은 cards.max x cardQuestionsPerCard x (1 + 이 값) 이하다.
-    cardQuestionTries: 2,
+    cardQuestionTries: 3,
     categoryQuestionsLimit: 20,
   },
 
@@ -81,7 +81,9 @@ export const config = {
 
   // 중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이 (자체 계산값)
   score: {
-    leaderChangeBase: 0.8,
+    leaderChangeBase: 0.6,
+    // 새 1위를 지난주 1위보다 더 많이 언급한 서비스의 비율에 곱하는 값
+    leaderBackingWeight: 0.6,
     leaderTenureStep: 0.05,
     leaderTenureCap: 8,
     moveDivisor: 10,
@@ -96,14 +98,19 @@ export const config = {
     rankHeightFallback: 0.7,
   },
 
+  // 다음 주에 볼 접전: 1위와 2위의 점수 차가 1위 점수의 이 비율 이하인 카테고리를 작은 순으로 보인다
+  watch: { maxGap: 0.03, limit: 5 },
+
   cards: {
-    min: 8,
-    max: 12,
+    min: 6,
+    max: 10,
+    // 첫 화면 위쪽에 크게 보일 카드 수
+    lead: 3,
     maxPerCategory: 2,
     // 종류별 상한과 최소 장수. 후보가 있는 종류는 minPerKind장까지 먼저 넣는다.
     // 순위 급변(1위 교체 포함)은 후보가 많아 상한을 둔다.
-    maxPerKind: { rank: 5, split: 3, regional: 3, citation: 3 },
-    minPerKind: 2,
+    maxPerKind: { rank: 5, split: 3, regional: 2, citation: 1 },
+    minPerKind: 1,
     excerptChars: 140,
   },
 

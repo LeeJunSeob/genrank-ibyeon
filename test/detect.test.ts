@@ -277,7 +277,7 @@ test('카드 고르기: 답변 원문이 없는 후보는 중요도가 높아도
   const mk = (kind: Anomaly['kind'], i: number, importance: number) =>
     ({ anomaly: { kind, categoryKey: `${kind}-${i}`, sub: 'leader', entity: { slug: `e${i}` } } as unknown as Anomaly, magnitude: 1, interest: 1, rankHeight: 1, importance });
   const scored = [mk('rank', 0, 0.9), mk('rank', 1, 0.7), mk('rank', 2, 0.6), mk('citation', 3, 0.5), mk('citation', 4, 0.3)];
-  const cards = { ...config.cards, max: 4, minPerKind: 2 };
+  const cards = { ...config.cards, max: 4, minPerKind: 2, maxPerKind: { rank: 5, split: 3, regional: 3, citation: 3 } };
   const noAnswer = new Set(['rank-0', 'citation-3', 'citation-4']);
   const picked = selectCards(scored, cards, (s) => !noAnswer.has(s.anomaly.categoryKey));
   // 답변이 없는 rank-0(0.9)과 출처 이동 두 장은 빠지고, 출처 이동은 최소 2장 규칙이 있어도 0장이다
@@ -312,11 +312,15 @@ test('카드 질문 고르기: 답변이 모두 빈 질문보다 발췌할 답�
     category: () => ({ questions }),
     question: (slug: string) => results[slug] ?? null,
   } as unknown as WeekData;
-  const a = { kind: 'rank', categoryKey: 'apps-video' } as unknown as Anomaly;
+  const a = { kind: 'rank', categoryKey: 'apps-video', entity: { id: 'movielab' } } as unknown as Anomaly;
   assert.equal(hasAnswerText(results['q-empty']), false);
   assert.equal(cardQuestionSlug(a, data), 'q-text');
   assert.equal(hasAnswerEvidence(a, data), true);
   const onlyEmpty = { ...data, question: (slug: string) => (slug === 'q-empty' ? results['q-empty'] : null) } as unknown as WeekData;
+  // 답변에 카드 브랜드가 나온 질문을 먼저 쓴다
+  const named = { ...result('q-none', [resp('ok', '무비랩')]), responses: [{ ...resp('ok', '무비랩'), entities: [{ id: 'movielab' }] }] } as unknown as QuestionResultsResponse;
+  const withNamed = { ...data, question: (slug: string) => (slug === 'q-none' ? named : (results[slug] ?? null)) } as unknown as WeekData;
+  assert.equal(cardQuestionSlug(a, withNamed), 'q-none');
   assert.equal(cardQuestionSlug(a, onlyEmpty), 'q-empty');
   assert.equal(hasAnswerEvidence(a, onlyEmpty), false);
 });

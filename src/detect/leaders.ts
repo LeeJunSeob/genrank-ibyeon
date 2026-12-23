@@ -4,7 +4,7 @@
 import type { CategoryRankingsResponse } from '../api/types.ts';
 import type { WeekData } from '../data/load.ts';
 
-export type LeaderChange = { key: string; now: string; prev: string | null };
+export type LeaderChange = { key: string; nowId: string; now: string; prevId: string | null; prev: string | null };
 export type LeaderBoard = {
   // 두 주의 1위를 모두 알아 비교한 카테고리 키
   checked: Set<string>;
@@ -12,11 +12,13 @@ export type LeaderBoard = {
 };
 
 // 순위표 한 장에서 이번 주 1위와 지난주 1위를 읽는다. 지난주와 비교할 수 없으면 null
-export function leaderFromRankings(r: CategoryRankingsResponse): { now: string; prev: string | null; changed: boolean } | null {
+type Leaders = { nowId: string; now: string; prevId: string | null; prev: string | null; changed: boolean };
+
+export function leaderFromRankings(r: CategoryRankingsResponse): Leaders | null {
   const now = r.rankings.find((x) => x.rank === 1);
   if (!now || !r.rankings.some((x) => x.previous_rank !== null)) return null;
-  if (now.previous_rank === 1) return { now: now.name, prev: now.name, changed: false };
-  return { now: now.name, prev: r.rankings.find((x) => x.previous_rank === 1)?.name ?? null, changed: true };
+  const before = now.previous_rank === 1 ? now : r.rankings.find((x) => x.previous_rank === 1);
+  return { nowId: now.id, now: now.name, prevId: before?.id ?? null, prev: before?.name ?? null, changed: before !== now };
 }
 
 export function leaderBoard(data: WeekData): LeaderBoard {
@@ -30,14 +32,14 @@ export function leaderBoard(data: WeekData): LeaderBoard {
       const before = prev.get(c.key);
       if (before === undefined) continue;
       checked.add(c.key);
-      if (before?.id !== now.id) changes.push({ key: c.key, now: now.name, prev: before?.name ?? null });
+      if (before?.id !== now.id) changes.push({ key: c.key, nowId: now.id, now: now.name, prevId: before?.id ?? null, prev: before?.name ?? null });
       continue;
     }
     const table = data.leaderTable(c.key);
     const seen = table ? leaderFromRankings(table) : null;
     if (!seen) continue;
     checked.add(c.key);
-    if (seen.changed) changes.push({ key: c.key, now: seen.now, prev: seen.prev });
+    if (seen.changed) changes.push({ key: c.key, nowId: seen.nowId, now: seen.now, prevId: seen.prevId, prev: seen.prev });
   }
   return { checked, changes };
 }

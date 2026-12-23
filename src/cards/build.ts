@@ -9,6 +9,7 @@ import type { Config } from '../config.ts';
 import { cardQuestionSlug } from '../data/answers.ts';
 import type { WeekData } from '../data/load.ts';
 import { typeCounts, typeShares, SOURCE_TYPES } from '../detect/citationShift.ts';
+import type { Backing } from '../detect/backing.ts';
 import { wilson } from '../detect/stats.ts';
 import { regionalPairsByLeaf } from '../detect/index.ts';
 import { comparable } from '../detect/methodology.ts';
@@ -74,6 +75,9 @@ export type Card = {
   week: string;
   title: string;
   body: string;
+  summary: string;
+  // 1위 교체 카드에서 새 1위와 지난주 1위를 AI 서비스마다 견준 결과
+  backing: (Backing & { now: string; prev: string }) | null;
   template: string;
   quote: string;
   importance: number;
@@ -121,7 +125,7 @@ export function rankLineSpec(
     type: 'rankLine',
     title: `${catName} 순위 ${weeks.length}주 추이`,
     caption:
-      `전국 순위(GenRank 원값)입니다. 이 기간에 한 번이라도 상위 ${top}위에 든 브랜드만 그리며, 그 브랜드가 ${top}위 밖으로 내려간 주의 순위도 API가 함께 주므로 그대로 그렸습니다. 순위 기록이 없는 주는 선을 비웠습니다.` +
+      `전국 순위(GenRank 원값). 한 번이라도 상위 ${top}위에 든 브랜드만 그렸습니다.` +
       (broken ? ' 세로 점선은 방법론 메이저 버전이 바뀐 곳으로, 그 앞뒤는 비교하지 않습니다.' : ''),
     weeks,
     versions,
@@ -147,7 +151,7 @@ export function serviceBarsSpec(
   return {
     type: 'bars',
     title: `${row.name}의 AI 서비스별 언급 비율`,
-    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주)이고, 비율은 자체 계산값(언급 수 / 답변 수)입니다. 막대 위 가는 선은 비율의 95% 신뢰구간(Wilson)입니다.`,
+    caption: `최근 4주 답변 가운데 이 브랜드를 언급한 비율(자체 계산값). 가는 선은 95% 신뢰구간입니다.`,
     unit: 'pct',
     rows: rates.map((r) => ({
       label: r.name,
@@ -180,7 +184,7 @@ export function citationBarsSpec(
     type: 'bars',
     title: '인용 출처 유형별 비중',
     caption:
-      '유형별 비중은 그 유형 출처를 하나 이상 인용한 답변 수를 답변 수로 나눈 값입니다. 답변 수는 GenRank 원값이고, 비중은 자체 계산값입니다. 이번 주 막대 위 가는 선은 95% 신뢰구간(Wilson)입니다.',
+      '그 유형의 사이트를 하나 이상 인용한 답변의 비율(자체 계산값). 가는 선은 95% 신뢰구간입니다.',
     unit: 'pct',
     valueName: '비중',
     rows: rows.map((r) => ({
@@ -224,8 +228,7 @@ export function regionalBarsSpec(
     type: 'bars',
     title: `${regionName} 질문의 브랜드별 4주 언급 수`,
     caption:
-      '서비스별 언급 수(GenRank 원값, 최근 4주)를 브랜드마다 더한 값이며, 합계는 자체 계산값입니다. ' +
-      '전국 순위는 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 순위표 이름과 대조한 추정입니다.',
+      '최근 4주 언급 수를 AI 서비스 전체에서 더한 값(자체 계산값). 전국 순위는 이름을 대조한 추정입니다.',
     unit: 'count',
     rows,
     legend: null,
@@ -289,8 +292,8 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
         { label: `${TYPE_LABEL[a.loss.type]} 인용 비중`, value: `지난주 ${formatPct(a.loss.prev)}, 이번 주 ${formatPct(a.loss.now)}`, origin: 'calc' },
       ];
       if (a.topDomain) {
-        f.push({ label: '지난주 최다 인용 도메인', value: `${a.topDomain.prev.domain}, 답변 ${formatInt(a.topDomain.prev.responses)}건`, origin: 'genrank' });
-        f.push({ label: '이번 주 최다 인용 도메인', value: `${a.topDomain.now.domain}, 답변 ${formatInt(a.topDomain.now.responses)}건`, origin: 'genrank' });
+        f.push({ label: '지난주 최다 인용 사이트', value: `${a.topDomain.prev.domain}, 답변 ${formatInt(a.topDomain.prev.responses)}건`, origin: 'genrank' });
+        f.push({ label: '이번 주 최다 인용 사이트', value: `${a.topDomain.now.domain}, 답변 ${formatInt(a.topDomain.now.responses)}건`, origin: 'genrank' });
       }
       return f;
     }
@@ -416,6 +419,8 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     week,
     title: text.title,
     body: text.body,
+    summary: text.summary ?? text.body,
+    backing: a.kind === 'rank' && a.backing && a.displaced ? { ...a.backing, now: a.entity.name, prev: a.displaced.name } : null,
     template: text.template,
     quote: `${text.body} (출처: GenRank.com, 측정 주 ${week}${text.calc.length ? `. ${calcSubject(text.calc)} AI 추천 이변 노트의 자체 계산값` : ''})`,
     importance: s.importance,

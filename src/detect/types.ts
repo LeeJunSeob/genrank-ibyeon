@@ -1,4 +1,5 @@
 import type { Week } from '../api/types.ts';
+import type { Backing } from './backing.ts';
 
 export type AnomalyKind = 'rank' | 'split' | 'regional' | 'citation';
 
@@ -7,14 +8,6 @@ export const KIND_LABEL: Record<AnomalyKind, string> = {
   split: 'AI 서비스 간 분열',
   regional: '지역 이변',
   citation: '인용 출처 이동',
-};
-
-// 필터 버튼처럼 좁은 자리에 쓰는 짧은 이름
-export const KIND_SHORT: Record<AnomalyKind, string> = {
-  rank: '순위',
-  split: '분열',
-  regional: '지역',
-  citation: '출처',
 };
 
 export const KIND_ORDER: AnomalyKind[] = ['rank', 'split', 'regional', 'citation'];
@@ -34,6 +27,10 @@ export type RankAnomaly = {
   displaced: (EntityRef & { rank: number | null }) | null;
   // 직전 1위가 지난주까지 연속으로 1위였던 주 수(history로 계산, 없으면 null)
   tenureWeeks: number | null;
+  // 새 1위가 전에도 1위였던 가장 최근 주(history 범위 안, 없으면 null)
+  lastLedWeek: Week | null;
+  // 새 1위와 직전 1위를 AI 서비스마다 견준 결과(1위 교체가 아니거나 자료가 없으면 null)
+  backing: Backing | null;
 };
 
 export type SurfaceRate = {

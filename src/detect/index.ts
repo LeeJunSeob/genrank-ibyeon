@@ -2,6 +2,7 @@ import type { Region } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import { hasAnswerEvidence } from '../data/answers.ts';
 import { detailedKeys, type WeekData } from '../data/load.ts';
+import { backingOf } from './backing.ts';
 import { detectCitationShift } from './citationShift.ts';
 import { detectRankShift } from './rankShift.ts';
 import { detectRegional } from './regional.ts';
@@ -25,7 +26,9 @@ export function detectAll(data: WeekData, cfg: Config): Anomaly[] {
   const out: Anomaly[] = [];
   for (const key of detailedKeys(data)) {
     const d = data.category(key);
-    out.push(...detectRankShift({ rankings: d.rankings, history: d.history, cfg: cfg.detect }));
+    for (const a of detectRankShift({ rankings: d.rankings, history: d.history, cfg: cfg.detect })) {
+      out.push(a.displaced ? { ...a, backing: backingOf(d.matrix, a.entity.id, a.displaced.id, cfg.site.surfaceLabels) } : a);
+    }
     out.push(...detectServiceSplit(d.matrix, cfg.detect, data.week, cfg.site.surfaceLabels));
     out.push(...detectCitationShift(d.citations, d.citationsPrev, cfg.detect));
   }

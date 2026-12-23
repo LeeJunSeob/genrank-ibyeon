@@ -13,9 +13,10 @@ import type {
   Week,
 } from '../api/types.ts';
 import type { Config } from '../config.ts';
-import { hasAnswerText } from '../data/answers.ts';
+import { focusId, hasAnswerText, mentionsBrand } from '../data/answers.ts';
 import { loadWeek } from '../data/load.ts';
 import { buildReport } from '../detect/index.ts';
+import { leaderBoard } from '../detect/leaders.ts';
 import { rel, type Manifest, type Store } from '../store/store.ts';
 import { addWeeks } from '../util/week.ts';
 import { cardQuestionKeys, extendHistory, pickRegionalPairs, runState, selectTargets } from './plan.ts';
@@ -116,27 +117,57 @@ export async function collect(d: Deps): Promise<CollectResult> {
     return true;
   };
 
+  // 카테고리마다 순위표, 서비스별 언급 수, 인용 출처(두 주), 순위 추이를 받는다.
+  const detail = async (keys: string[]): Promise<void> => {
+    const c = cfg.collect;
+    for (const key of keys) {
+      const rankings = await fetchOnce<CategoryRankingsResponse>(rel.rankings(key), `/categories/${key}/rankings`, { limit: c.rankingsLimit });
+      await fetchOnce(rel.matrix(key), `/categories/${key}/matrix`, { limit: c.matrixLimit });
+      await fetchOnce(rel.citations(key), `/categories/${key}/citations`, { week, limit: c.citationsLimit, urls: c.citationsUrls });
+      if (!store.has(week, rel.citationsPrev(key)) && !reuse(prevWeek, rel.citations(key), rel.citationsPrev(key))) {
+        await fetchOnce(rel.citationsPrev(key), `/categories/${key}/citations`, { week: prevWeek, limit: c.citationsLimit, urls: c.citationsUrls });
+      }
+      if (!store.has(week, rel.history(key))) {
+        const prevHistory = store.read<CategoryHistoryResponse>(prevWeek, rel.history(key));
+        if (prevHistory && rankings) {
+          // 26주 이력은 처음 대상이 된 주에만 받고, 그 뒤로는 이번 주 순위를 이어 붙인다.
+          const body = extendHistory(prevHistory.body, rankings, c.historyWeeks, c.historyTop);
+          store.writeJson(store.weekRel(week, rel.history(key)), { ...prevHistory, fetchedAt: nowIso(), request: { path: prevHistory.request.path, query: { ...prevHistory.request.query, extended_from: prevWeek } }, body });
+        } else {
+          await fetchOnce(rel.history(key), `/categories/${key}/history`, { weeks: c.historyWeeks, top: c.historyTop });
+        }
+      }
+    }
+  };
+
   const cardAnswers = async (): Promise<void> => {
     const c = cfg.collect;
     // 카드 후보 카테고리만 질문 목록과 대표 질문의 답변 원문을 받는다.
     // 답변 유무 조건 없이 고른 카드의 카테고리를 먼저 받아, 답변이 없어 카드에서 빠지는 후보를 줄인다.
     const report = buildReport(loadWeek(store, week), cfg, { requireAnswers: false });
     const candidateKeys = cardQuestionKeys(report.all, report.cards, cfg.cards.max * c.cardQuestionsPerCard);
+    const byImportance = [...report.cards, ...[...report.all].sort((a, b) => b.importance - a.importance)];
     for (const key of candidateKeys) {
+      const top = byImportance.find((s) => s.anomaly.categoryKey === key && s.anomaly.kind !== 'regional');
+      const brand = top ? focusId(top.anomaly) : null;
       const qs = await fetchOnce<CategoryQuestionsResponse>(rel.questions(key), `/categories/${key}/questions`, { limit: c.categoryQuestionsLimit });
       const ranked = [...(qs?.questions ?? [])].filter((q) => q.status === 'active' && q.region_id === null).sort((a, b) => b.rank.score - a.rank.score);
-      // 대표 질문의 답변이 모두 비었으면(실패, 빈 응답) 다음 질문을 받는다. 질문 수는 cardQuestionTries까지.
+      // 대표 질문의 답변이 모두 비었거나 카드 브랜드가 나오지 않으면 다음 질문을 받는다. 질문 수는 cardQuestionTries까지.
       let firstGot: string | null = null;
+      let firstText: string | null = null;
       for (const q of ranked.slice(0, c.cardQuestionTries)) {
         const got = await fetchOnce<QuestionResultsResponse>(rel.questionResults(q.slug), `/questions/${q.slug}/results`);
         if (!got) continue;
         firstGot ??= q.slug;
-        if (hasAnswerText(got)) {
-          firstGot = q.slug;
+        if (!hasAnswerText(got)) continue;
+        firstText ??= q.slug;
+        if (mentionsBrand(got, brand)) {
+          firstText = q.slug;
           break;
         }
       }
-      if (firstGot) m.cardQuestions[key] = firstGot;
+      const chosen = firstText ?? firstGot;
+      if (chosen) m.cardQuestions[key] = chosen;
     }
     save();
   };
@@ -151,13 +182,20 @@ export async function collect(d: Deps): Promise<CollectResult> {
       await fetchOnce<CategoryRankingsResponse>(rel.leaderTable(x.key), `/categories/${x.key}/rankings`, { week, limit: cfg.collect.leaderTableLimit });
     }
     save();
+    // 1위가 바뀐 카테고리는 새 1위를 어느 서비스가 언급했는지 보여야 하므로 모두 세부 대상에 넣는다.
+    const changed = leaderBoard(loadWeek(store, week)).changes.map((x) => x.key);
+    m.leaderChanges = changed;
+    m.targets.push(...changed.filter((k) => !m.targets.includes(k)));
+    save();
+    await detail(changed);
+    save();
   };
 
   if (fillOnly) {
     const before = m.requests;
     try {
-      await cardAnswers();
       await leaderTables();
+      await cardAnswers();
     } catch (err) {
       if (!(err instanceof QuotaStop)) throw err;
       save();
@@ -181,24 +219,7 @@ export async function collect(d: Deps): Promise<CollectResult> {
     }
 
     const c = cfg.collect;
-    for (const key of m.targets) {
-      const rankings = await fetchOnce<CategoryRankingsResponse>(rel.rankings(key), `/categories/${key}/rankings`, { limit: c.rankingsLimit });
-      await fetchOnce(rel.matrix(key), `/categories/${key}/matrix`, { limit: c.matrixLimit });
-      await fetchOnce(rel.citations(key), `/categories/${key}/citations`, { week, limit: c.citationsLimit, urls: c.citationsUrls });
-      if (!store.has(week, rel.citationsPrev(key)) && !reuse(prevWeek, rel.citations(key), rel.citationsPrev(key))) {
-        await fetchOnce(rel.citationsPrev(key), `/categories/${key}/citations`, { week: prevWeek, limit: c.citationsLimit, urls: c.citationsUrls });
-      }
-      if (!store.has(week, rel.history(key))) {
-        const prevHistory = store.read<CategoryHistoryResponse>(prevWeek, rel.history(key));
-        if (prevHistory && rankings) {
-          // 26주 이력은 처음 대상이 된 주에만 받고, 그 뒤로는 이번 주 순위를 이어 붙인다.
-          const body = extendHistory(prevHistory.body, rankings, c.historyWeeks, c.historyTop);
-          store.writeJson(store.weekRel(week, rel.history(key)), { ...prevHistory, fetchedAt: nowIso(), request: { path: prevHistory.request.path, query: { ...prevHistory.request.query, extended_from: prevWeek } }, body });
-        } else {
-          await fetchOnce(rel.history(key), `/categories/${key}/history`, { weeks: c.historyWeeks, top: c.historyTop });
-        }
-      }
-    }
+    await detail(m.targets);
     save();
 
     const regions = await fetchOnce<RegionsResponse>(rel.regions, '/regions');
@@ -216,17 +237,12 @@ export async function collect(d: Deps): Promise<CollectResult> {
     }
 
     await cardAnswers();
+    await leaderTables();
+    // 1위 교체를 모두 받은 뒤 카드 후보가 바뀔 수 있어, 새로 든 후보의 답변만 더 받는다.
+    await cardAnswers();
     m.status = 'complete';
     m.finishedAt = nowIso();
     save();
-    // 카드에 필요한 수집은 끝났으므로, 여기서 한도에 닿으면 남은 카테고리는 다음 실행에 이어 받는다.
-    try {
-      await leaderTables();
-    } catch (err) {
-      if (!(err instanceof QuotaStop)) throw err;
-      save();
-      say(err.message);
-    }
     return { state: 'complete', week, requests: m.requests };
   } catch (err) {
     if (err instanceof QuotaStop) {

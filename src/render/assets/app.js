@@ -1,4 +1,4 @@
-// 카드 종류 필터와 인용 문구 복사. 스크립트가 없어도 모든 카드와 문구는 그대로 보인다.
+// 1위 교체 칸 판, 발췌 펼치기, 인용 문구 복사. 스크립트가 없어도 모든 카드와 문구는 그대로 보인다.
 (function () {
   Array.prototype.slice.call(document.querySelectorAll('.expand-btn')).forEach(function (btn) {
     var target = document.getElementById(btn.getAttribute('aria-controls'));
@@ -52,39 +52,6 @@
     };
     map.addEventListener('pointermove', pickCell);
     map.addEventListener('pointerdown', pickCell);
-  }
-
-  var filters = document.querySelector('.filters');
-  if (filters) {
-    var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));
-    var empty = document.querySelector('.filter-empty');
-    var buttons = Array.prototype.slice.call(filters.querySelectorAll('button'));
-    filters.hidden = false;
-
-    var apply = function (kind) {
-      var shown = 0;
-      cards.forEach(function (card) {
-        var match = kind === 'all' || card.getAttribute('data-kind') === kind;
-        card.hidden = !match;
-        if (match) shown++;
-      });
-      buttons.forEach(function (b) {
-        b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind));
-      });
-      if (empty) empty.hidden = shown !== 0;
-      try {
-        if (kind === 'all') history.replaceState(null, '', location.pathname);
-        else history.replaceState(null, '', '#' + kind);
-      } catch (e) {}
-    };
-
-    buttons.forEach(function (b) {
-      b.addEventListener('click', function () {
-        apply(b.getAttribute('data-kind'));
-      });
-    });
-    var initial = location.hash.replace('#', '');
-    if (buttons.some(function (b) { return b.getAttribute('data-kind') === initial; })) apply(initial);
   }
 
   Array.prototype.slice.call(document.querySelectorAll('.copy-btn')).forEach(function (btn) {

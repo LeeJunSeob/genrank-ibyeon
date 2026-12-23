@@ -141,10 +141,23 @@ export async function collect(d: Deps): Promise<CollectResult> {
     save();
   };
 
+  // 지난주 /categories 저장분이 없는 첫 주에는 1위를 견줄 수 없으므로, 세부 대상이 아닌 카테고리의 순위표를 받아
+  // previous_rank로 지난주 1위를 찾는다. 저장분이 있는 주에는 부르지 않는다.
+  const leaderTables = async (): Promise<void> => {
+    if (store.has(prevWeek, rel.categories)) return;
+    const all = store.body<CategoriesResponse>(week, rel.categories)?.categories ?? [];
+    for (const x of all) {
+      if (x.leaders.length === 0 || store.has(week, rel.rankings(x.key))) continue;
+      await fetchOnce<CategoryRankingsResponse>(rel.leaderTable(x.key), `/categories/${x.key}/rankings`, { week, limit: cfg.collect.leaderTableLimit });
+    }
+    save();
+  };
+
   if (fillOnly) {
     const before = m.requests;
     try {
       await cardAnswers();
+      await leaderTables();
     } catch (err) {
       if (!(err instanceof QuotaStop)) throw err;
       save();
@@ -206,6 +219,14 @@ export async function collect(d: Deps): Promise<CollectResult> {
     m.status = 'complete';
     m.finishedAt = nowIso();
     save();
+    // 카드에 필요한 수집은 끝났으므로, 여기서 한도에 닿으면 남은 카테고리는 다음 실행에 이어 받는다.
+    try {
+      await leaderTables();
+    } catch (err) {
+      if (!(err instanceof QuotaStop)) throw err;
+      save();
+      say(err.message);
+    }
     return { state: 'complete', week, requests: m.requests };
   } catch (err) {
     if (err instanceof QuotaStop) {

@@ -10,6 +10,7 @@ import { extendHistory, pickRegionalPairs, runState, selectTargets } from '../sr
 import { config } from '../src/config.ts';
 import { loadWeek } from '../src/data/load.ts';
 import { buildReport } from '../src/detect/index.ts';
+import { leaderBoard, leaderFromRankings } from '../src/detect/leaders.ts';
 import { buildCard } from '../src/cards/build.ts';
 import { Store, rel, type Stored } from '../src/store/store.ts';
 import type { CategoriesResponse, CategoryHistoryResponse, CategoryRankingsResponse, QuestionResultsResponse, RegionsResponse, RunsResponse } from '../src/api/types.ts';
@@ -102,6 +103,35 @@ test('지난주 저장분이 있으면 history와 지난주 출처를 다시 부
   assert.equal(h.weeks[h.weeks.length - 1].week_start, WEEK);
   assert.ok(h.weeks.length <= config.collect.historyWeeks);
   rmSync(dir, { recursive: true, force: true });
+});
+
+test('지난주 저장분이 없는 첫 주에만 나머지 카테고리의 순위표로 지난주 1위를 찾는다', async () => {
+  const first = tempStore(false);
+  const a = run(first.store, 2000);
+  await a.promise;
+  const table = `limit=${config.collect.leaderTableLimit}`;
+  const tables = a.api.calls.filter((k) => k.includes('/rankings') && k.includes(table));
+  const m = first.store.manifest(WEEK)!;
+  const all = first.store.body<CategoriesResponse>(WEEK, rel.categories)!.categories.filter((c) => c.leaders.length > 0);
+  assert.equal(tables.length, all.filter((c) => !first.store.has(WEEK, rel.rankings(c.key))).length);
+  assert.ok(m.targets.every((k) => !tables.some((t) => t.startsWith(`/categories/${k}/rankings`))));
+  assert.ok(leaderBoard(loadWeek(first.store, WEEK)).checked.size > 0);
+  rmSync(first.dir, { recursive: true, force: true });
+
+  const later = tempStore(true);
+  const b = run(later.store, 2000);
+  await b.promise;
+  assert.equal(b.api.calls.filter((k) => k.includes('/rankings') && k.includes(table)).length, 0);
+  rmSync(later.dir, { recursive: true, force: true });
+});
+
+test('순위표에서 지난주 1위 찾기: 그대로, 교체, 표 밖으로 밀림, 비교 불가를 나눈다', () => {
+  const t = (rows: [string, number, number | null][]) =>
+    ({ rankings: rows.map(([name, rank, previous_rank]) => ({ id: name, slug: name, name, rank, score: 1, previous_rank })) }) as unknown as CategoryRankingsResponse;
+  assert.deepEqual(leaderFromRankings(t([['가', 1, 1], ['나', 2, 2]])), { now: '가', prev: '가', changed: false });
+  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['가', 2, 1]])), { now: '나', prev: '가', changed: true });
+  assert.deepEqual(leaderFromRankings(t([['나', 1, 2], ['다', 2, 3]])), { now: '나', prev: null, changed: true });
+  assert.equal(leaderFromRankings(t([['나', 1, null], ['다', 2, null]])), null);
 });
 
 test('하루 예산에 닿으면 일부 완료로 멈추고, 다음 실행은 받은 것을 건너뛰고 잇는다', async () => {

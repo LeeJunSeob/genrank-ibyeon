@@ -57,12 +57,3 @@ export function buildReport(data: WeekData, cfg: Config, opts: { requireAnswers?
   const ok = (s: Scored) => !require || hasAnswerEvidence(s.anomaly, data);
   return { all, eligible: all.filter(ok), cards: selectCards(all, cfg.cards, ok) };
 }
-
-// 지난주 저장분과 견줘 1위가 바뀐 카테고리(/categories의 leaders, GenRank 원값 대조)
-export function leaderChanges(data: WeekData): string[] {
-  if (!data.categories || !data.prevCategories) return [];
-  const prev = new Map(data.prevCategories.categories.map((c) => [c.key, c.leaders[0]?.id ?? null]));
-  return data.categories.categories
-    .filter((c) => prev.has(c.key) && (c.leaders[0]?.id ?? null) !== prev.get(c.key) && c.leaders.length > 0)
-    .map((c) => c.key);
-}

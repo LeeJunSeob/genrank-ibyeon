@@ -12,6 +12,48 @@
     });
   });
 
+  // 1위 교체 칸 판: 가리킨 자리에서 가장 가까운 바뀐 칸의 내용을 아래 줄에 적는다. 같은 내용은 표로도 볼 수 있다.
+  var map = document.querySelector('.wall-map');
+  var read = document.querySelector('.wall-read');
+  if (map && read) {
+    var cells = Array.prototype.slice.call(map.querySelectorAll('[data-n]'));
+    var on = cells.filter(function (c) { return c.classList.contains('on'); });
+    on.forEach(function (c, i) { c.style.setProperty('--d', (0.2 + (i / on.length) * 0.9).toFixed(2) + 's'); });
+    var current = null;
+    var pickCell = function (e) {
+      var best = null;
+      var bestD = 26 * 26;
+      cells.forEach(function (c) {
+        var r = c.getBoundingClientRect();
+        var dx = r.left + r.width / 2 - e.clientX;
+        var dy = r.top + r.height / 2 - e.clientY;
+        var d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = c; }
+      });
+      if (!best || best === current) return;
+      if (current) current.classList.remove('at');
+      current = best;
+      best.classList.add('at');
+      var name = document.createElement('b');
+      name.textContent = best.getAttribute('data-n');
+      var now = best.getAttribute('data-now');
+      var prev = best.getAttribute('data-prev');
+      var text = now ? '. 지난주 1위 ' + (prev || '순위표 아래로 밀려남') + ', 이번 주 1위 ' + now + '.' : '. 1위는 그대로이고 다른 변화로 카드에 올랐습니다.';
+      read.textContent = '';
+      read.appendChild(name);
+      read.appendChild(document.createTextNode(text));
+      if (best.href) {
+        var link = document.createElement('a');
+        link.href = best.href;
+        link.textContent = '카드 보기';
+        read.appendChild(document.createTextNode(' '));
+        read.appendChild(link);
+      }
+    };
+    map.addEventListener('pointermove', pickCell);
+    map.addEventListener('pointerdown', pickCell);
+  }
+
   var filters = document.querySelector('.filters');
   if (filters) {
     var cards = Array.prototype.slice.call(document.querySelectorAll('.card'));

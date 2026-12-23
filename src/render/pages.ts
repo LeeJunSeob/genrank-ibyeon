@@ -2,9 +2,10 @@ import type { AnswerQuote, Card, ChartSpec, Fact } from '../cards/build.ts';
 import type { Run } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import type { WeekData } from '../data/load.ts';
+import type { LeaderBoard } from '../detect/leaders.ts';
 import { KIND_LABEL, KIND_ORDER, KIND_SHORT } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
-import { esc } from '../util/html.ts';
+import { esc, fillTemplate } from '../util/html.ts';
 import { withModel } from '../util/surface.ts';
 import { formatInt, formatPct, formatPctRange, josa } from '../util/korean.ts';
 import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
@@ -18,7 +19,8 @@ export type WeekBuild = {
   candidates: number;
   // 답변 원문이 있어 카드로 고를 수 있는 후보 수
   eligible: number;
-  leaderChanges: string[];
+  // 이번 주와 지난주의 1위 대조 결과
+  leaders: LeaderBoard;
 };
 
 export type Site = {
@@ -54,6 +56,9 @@ function layout(site: Site, o: { title: string; root: string; nav: Nav; week: st
 <meta name="description" content="${esc(o.description)}">
 <script>document.documentElement.classList.add('js')</script>
 <link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="${o.root}assets/style.css">
 </head>
 <body>
@@ -63,7 +68,7 @@ ${band}
 <p class="site-title"><a href="${o.root}index.html">${esc(t)}</a></p>
 <nav class="site-nav" aria-label="주요 화면">${navLink('index.html', '이번 주', 'index')}${navLink('archive.html', '지난 리포트', 'archive')}${navLink('about.html', '기준과 한계', 'about')}</nav>
 </div></header>
-<main id="main" class="wrap">
+<main id="main">
 ${o.body}
 </main>
 <footer class="site-foot"><div class="wrap">
@@ -106,7 +111,7 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
       ` 화면은 수집한 응답으로 미리 만들어 두므로 열 때마다 API를 호출하지 않습니다.</p>`,
   );
   lines.push(
-    `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 AI 답변 원문이 있는 ${wb.eligible}건에서 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
+    `<p>${wb.leaders.checked.size ? `1위가 바뀐 카테고리 ${wb.leaders.changes.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 AI 답변 원문이 있는 ${wb.eligible}건에서 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
   );
 
   if (isIndex) {
@@ -152,30 +157,118 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   return `<details class="status"><summary>${summary}</summary>${lines.join('\n')}</details>`;
 }
 
-function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, narrow = false): string {
-  const o = { compact, narrow, continuity: cfg.detect.methodologyContinuity, id };
+function chartSvg(spec: ChartSpec, cfg: Config, id: string, compact: boolean, narrow = false, size?: { w: number; h: number }): string {
+  const o = { compact, narrow, size, continuity: cfg.detect.methodologyContinuity, id };
   return spec.type === 'rankLine' ? rankLineSvg(spec, o) : barsSvg(spec, o);
 }
 
 const cardHref = (card: Card, root: string) => `${root}weeks/${card.week}/cards/${card.id}.html`;
 const srcLine = (card: Card) => `<p class="src">${esc(card.kindLabel)}. 출처: GenRank.com, 측정 주 ${esc(card.week)}</p>`;
 
-// 카드 목록의 한 장. 제목, 문장, 작은 그래프, 출처
-function reportCard(card: Card, root: string, cfg: Config): string {
-  const mini = card.primary ? `<div class="mini">${chartSvg(card.primary, cfg, `m-${card.id}`, true)}</div>` : '';
-  return `<li class="card" data-kind="${card.kind}">
+// 본문에서 오른 쪽과 내린 쪽의 이름에 그래프와 같은 색을 입힌다.
+function toneNames(card: Card): string {
+  const text = card.body;
+  // 인용 출처 카드의 본문은 도메인을 말하므로 출처 유형 이름에는 색을 입히지 않는다.
+  const sides = card.kind === 'citation' ? [] : card.versus;
+  const names = sides.filter((s) => s.name).sort((a, b) => b.name.length - a.name.length);
+  const re = names.length ? new RegExp(names.map((s) => s.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g') : null;
+  if (!re) return esc(text);
+  let out = '';
+  let at = 0;
+  for (const m of text.matchAll(re)) {
+    out += esc(text.slice(at, m.index)) + `<b class="${names.find((s) => s.name === m[0])!.tone}">${esc(m[0])}</b>`;
+    at = m.index + m[0].length;
+  }
+  return out + esc(text.slice(at));
+}
+
+function versusBlock(card: Card): string {
+  return `<dl class="versus">${card.versus
+    .map((s) => `<div class="${s.tone}"><dt>${esc(s.name)}</dt><dd><strong>${esc(s.now)}</strong> <span>${esc(s.before)}</span></dd></div>`)
+    .join('')}</dl>`;
+}
+
+// 카드 목록의 한 장. 첫 카드는 크게 두고 핵심 대비 숫자를 함께 보인다.
+function reportCard(card: Card, root: string, cfg: Config, lead: boolean): string {
+  // 목록에서는 강조한 선만 그리고, 휴대폰과 넓은 화면에 맞춘 크기로 따로 그린다.
+  const wide = lead ? { w: 580, h: 300 } : { w: 470, h: 170 };
+  const mini = card.primary
+    ? `<div class="mini"><div class="chart-sm">${chartSvg(card.primary, cfg, `s-${card.id}`, true)}</div><div class="chart-lg">${chartSvg(card.primary, cfg, `m-${card.id}`, true, false, wide)}</div></div>`
+    : '';
+  return `<li class="card" data-kind="${card.kind}"${lead ? ' data-lead' : ''}>
+<div class="card-text">
 <h2><a href="${cardHref(card, root)}">${esc(card.title)}</a></h2>
-<p class="body">${esc(card.body)}</p>
+<p class="body">${toneNames(card)}</p>
+${lead ? versusBlock(card) : ''}
+</div>
 ${mini}
-<p class="meta">${esc(card.categoryName)}. 중요도 ${card.importance.toFixed(3)}(자체 계산값).</p>
 ${srcLine(card)}
 </li>`;
 }
 
+// 카테고리 최상위 분류. parent_key를 따라 올라간다.
+function groupOf(wb: WeekBuild, key: string): string {
+  let c = wb.data.byKey.get(key);
+  for (let i = 0; c?.parent_key && i < 6; i++) c = wb.data.byKey.get(c.parent_key) ?? undefined;
+  return c?.key ?? key;
+}
+
+// 카테고리 하나를 칸 하나로 그린 판. 1위가 바뀐 칸만 칠하고, 카드로 올린 칸은 카드로 잇는다.
+function leaderWall(wb: WeekBuild, root: string, cfg: Config): string {
+  const { checked, changes } = wb.leaders;
+  if (checked.size === 0) return '';
+  const changed = new Map(changes.map((c) => [c.key, c]));
+  const cardOf = new Map([...wb.cards].reverse().map((c) => [c.categoryKey, c]));
+  const nameOf = (key: string) => wb.data.byKey.get(key)?.name_ko ?? key;
+  const groups = new Map<string, string[]>();
+  for (const key of checked) {
+    const g = groupOf(wb, key);
+    groups.set(g, [...(groups.get(g) ?? []), key]);
+  }
+  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+  const rows = ordered.map(([g, keys]) => {
+    const n = keys.filter((k) => changed.has(k)).length;
+    const cells = keys
+      .map((k) => {
+        const ch = changed.get(k);
+        const card = cardOf.get(k);
+        const data = `data-n="${esc(nameOf(k))}"${ch ? ` data-now="${esc(ch.now)}" data-prev="${esc(ch.prev ?? '')}"` : ''}`;
+        const cls = [ch ? 'on' : '', card ? 'pick' : ''].filter(Boolean).join(' ');
+        if (card) return `<a class="${cls}" ${data} href="${cardHref(card, root)}" tabindex="-1"></a>`;
+        return ch ? `<i class="on" ${data}></i>` : '<i></i>';
+      })
+      .join('');
+    return `<div class="wall-row"><span class="wall-name">${esc(nameOf(g).split(' 및 ')[0])} <b${n ? '' : ' class="zero"'}>${n}</b></span><div class="wall-cells">${cells}</div></div>`;
+  });
+  const list = ordered
+    .flatMap(([, keys]) => keys)
+    .filter((k) => changed.has(k))
+    .map((k) => {
+      const ch = changed.get(k)!;
+      return `<tr><th scope="row"><a href="${esc(fillTemplate(cfg.site.categoryPageUrl, { key: k }))}" rel="noopener">${esc(nameOf(k))}</a></th><td>${esc(ch.prev ?? '순위표 아래로 밀려남')}</td><td>${esc(ch.now)}</td></tr>`;
+    })
+    .join('');
+  return `<section class="wall" aria-label="분류별 1위 교체">
+<div class="wall-map" aria-hidden="true">${rows.join('')}</div>
+<p class="wall-read" aria-live="polite">칸 하나가 카테고리 하나입니다. 붉은 칸은 1위가 바뀐 곳이고, 테두리를 두른 칸은 카드로 올린 곳입니다.</p>
+<details class="wall-list"><summary>1위가 바뀐 ${changes.length}곳 표로 보기</summary><div class="table-scroll"><table>
+<caption>이번 주와 지난주 1위(GenRank 원값). 출처: GenRank.com, 측정 주 ${esc(wb.week)}</caption>
+<thead><tr><th scope="col">카테고리</th><th scope="col">지난주 1위</th><th scope="col">이번 주 1위</th></tr></thead>
+<tbody>${list}</tbody></table></div></details>
+</section>`;
+}
+
 function scopeSentence(wb: WeekBuild): string {
-  const total = wb.data.categories?.total ?? wb.data.byKey.size;
   const targets = wb.data.manifest?.targets.length ?? wb.data.byKey.size;
-  return `기자와 마케터를 위한 주간 리포트입니다. ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 그중 ${formatInt(targets)}개를 세부 대상으로 골라 크게 움직인 곳을 카드로 올렸습니다.`;
+  const checked = wb.leaders.checked.size;
+  const sweep = checked ? `카테고리 ${formatInt(checked)}곳의 1위를 지난주와 대조하고, ` : '';
+  return `기자와 마케터를 위한 주간 리포트입니다. ${sweep}세부 대상 ${formatInt(targets)}곳에서 크게 움직인 변화를 카드로 올렸습니다.`;
+}
+
+function headline(wb: WeekBuild): string {
+  const { checked, changes } = wb.leaders;
+  if (checked.size === 0) return `${esc(wb.week)} 주 AI 추천 이변`;
+  return `AI 추천 1위, <br>${formatInt(checked.size)}곳 중 <span class="nb">${formatInt(changes.length)}곳 교체</span>`;
 }
 
 export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; isIndex: boolean }): string {
@@ -192,8 +285,8 @@ export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; 
       nav: 'index',
       week: null,
       description: 'GenRank.com 주간 지수에서 AI 추천이 크게 움직인 곳을 골라 근거와 함께 보여 줍니다.',
-      body: `<h1>이번 주 AI 추천 이변</h1>
-<section class="state" aria-live="polite"><p>아직 확정된 측정 주의 자료가 없습니다. 첫 수집이 끝나면 이 화면에 카드가 나타납니다.</p>${runLine}${problem ? `<p class="notice">${esc(problem.line)}</p>` : ''}</section>`,
+      body: `<div class="hero"><div class="wrap"><h1>이번 주 AI 추천 이변</h1></div></div>
+<section class="state wrap" aria-live="polite"><p>아직 확정된 측정 주의 자료가 없습니다. 첫 수집이 끝나면 이 화면에 카드가 나타납니다.</p>${runLine}${problem ? `<p class="notice">${esc(problem.line)}</p>` : ''}</section>`,
     });
   }
 
@@ -208,7 +301,7 @@ ${KIND_ORDER.map((k) => `<button type="button" data-kind="${k}" aria-pressed="fa
       : `${filters}
 <p class="filter-empty" hidden>이 종류의 카드는 이번 주에 없습니다.</p>
 <ol class="cards">
-${wb.cards.map((c) => reportCard(c, o.root, site.cfg)).join('\n')}
+${wb.cards.map((c, i) => reportCard(c, o.root, site.cfg, i === 0)).join('\n')}
 </ol>`;
 
   return layout(site, {
@@ -217,10 +310,15 @@ ${wb.cards.map((c) => reportCard(c, o.root, site.cfg)).join('\n')}
     nav: o.isIndex ? 'index' : 'archive',
     week: wb.week,
     description: `측정 주 ${wb.week}의 AI 추천 이변 ${wb.cards.length}건. 출처: GenRank.com`,
-    body: `<h1>${esc(wb.week)} 주 AI 추천 이변</h1>
+    body: `<div class="hero"><div class="wrap hero-grid">
+<div class="hero-text"><h1>${headline(wb)}</h1>
 <p class="intro">${esc(scopeSentence(wb))}</p>
-${statusBlock(site, wb, o.isIndex)}
-${list}`,
+${statusBlock(site, wb, o.isIndex)}</div>
+${leaderWall(wb, o.root, site.cfg)}
+</div></div>
+<div class="wrap">
+${list}
+</div>`,
   });
 }
 
@@ -358,15 +456,20 @@ ${answerOrderTable(card)}
     nav: 'none',
     week: card.week,
     description: `${card.body} 출처: GenRank.com`,
-    body: `<p class="crumb"><a href="${root}weeks/${card.week}/index.html">${esc(card.week)} 주 리포트로 돌아가기</a></p>
+    body: `<div class="hero"><div class="wrap">
+<p class="crumb"><a href="${root}weeks/${card.week}/index.html">${esc(card.week)} 주 리포트로 돌아가기</a></p>
 <p class="kind-line">${esc(card.kindLabel)}, ${esc(card.categoryName)}, 측정 주 ${esc(card.week)}</p>
 <h1>${esc(card.title)}</h1>
-<p class="lead">${esc(card.body)}</p>
+<p class="lead">${toneNames(card)}</p>
+${versusBlock(card)}
+</div></div>
+<div class="wrap detail">
 <section class="quote" aria-labelledby="${quoteId}-h">
 <p class="meta" id="${quoteId}-h">기사에 옮겨 쓸 인용 문구(출처 포함)</p>
 <p id="${quoteId}">${esc(card.quote)}</p>
 <button type="button" class="copy-btn" data-target="${quoteId}" data-status="${quoteId}-s" hidden>인용 문구 복사</button><span class="copy-status" id="${quoteId}-s" aria-live="polite"></span>
 </section>
+<div class="detail-main">
 <h2>근거 숫자</h2>
 ${facts}
 <h2>근거 그래프</h2>
@@ -375,7 +478,8 @@ ${chartHtml}
 ${answers}
 <h2>더 보기</h2>
 <p><a href="${esc(card.categoryUrl)}" rel="noopener">GenRank.com의 ${esc(card.categoryName)} 순위 페이지</a>, <a href="${root}about.html">이 카드를 고른 기준</a></p>
-<p class="src">출처: GenRank.com, 측정 주 ${esc(card.week)}</p>`,
+<p class="src">출처: GenRank.com, 측정 주 ${esc(card.week)}</p>
+</div></div>`,
   });
 }
 
@@ -401,9 +505,9 @@ ${wb.cards.length ? `<ul>${wb.cards.slice(0, 3).map((c) => `<li><a href="weeks/$
     nav: 'archive',
     week: site.latest?.week ?? null,
     description: '주별 AI 추천 이변 리포트 목록. 출처: GenRank.com',
-    body: `<h1>지난 리포트</h1>
-<p class="intro">측정 주마다 만든 리포트입니다. 각 리포트의 숫자는 그 주 GenRank.com 응답 기준이며 이후 정정은 반영하지 않습니다.</p>
-${body}`,
+    body: `<div class="hero"><div class="wrap"><h1>지난 리포트</h1>
+<p class="intro">측정 주마다 만든 리포트입니다. 각 리포트의 숫자는 그 주 GenRank.com 응답 기준이며 이후 정정은 반영하지 않습니다.</p></div></div>
+<div class="wrap">${body}</div>`,
   });
 }
 
@@ -423,14 +527,14 @@ export function aboutPage(site: Site): string {
     nav: 'about',
     week: wb?.week ?? null,
     description: '이변을 고르는 기준, 자체 계산값 구분, 데이터 한계. 출처: GenRank.com',
-    body: `<h1>기준과 한계</h1>
-<div class="prose">
-<p class="intro">이 화면에서는 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자가 자체 계산값인지, 무엇을 알 수 없는지를 설명합니다.</p>
+    body: `<div class="hero"><div class="wrap"><h1>기준과 한계</h1>
+<p class="intro">이 화면에서는 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자가 자체 계산값인지, 무엇을 알 수 없는지를 설명합니다.</p></div></div>
+<div class="wrap prose">
 
 <h2>수집 범위</h2>
 <p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답변에 나온 브랜드를 세어 카테고리별 순위를 산출합니다. 이 서비스는 GenRank의 측정 상태가 완료로 바뀐 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
 <ul>
-<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 카테고리 목록 응답으로 받아 지난주 저장분과 대조합니다.</li>
+<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 카테고리 목록 응답으로 받아 지난주 저장분과 대조합니다. 지난주 저장분이 없는 첫 주에는 카테고리마다 순위표를 받아 거기에 적힌 지난주 순위로 대조합니다.${wb && wb.leaders.checked.size ? ` 이번 주는 ${formatInt(wb.leaders.checked.size)}개를 비교해 ${formatInt(wb.leaders.changes.length)}개에서 1위가 바뀌었습니다.${wb.leaders.checked.size < total ? ' 나머지는 지난주 순위가 없거나 아직 받지 못해 비교하지 못한 카테고리입니다.' : ''}` : ''}</li>
 <li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고릅니다. 세부 대상마다 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
 <li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 카테고리, ${c.collect.regionalQuestionLimit}개까지 받으며, 한 카테고리에 몰리지 않도록 카테고리마다 나눠 받습니다.</li>
 <li>답변 원문은 카드 후보를 정한 뒤 받습니다. 대상은 최대 ${formatInt(c.cards.max * c.collect.cardQuestionsPerCard)}개(카드 최대 장수의 ${c.collect.cardQuestionsPerCard}배, 예시 초기값, 조정 가능) 카테고리이며, 답변 유무를 따지지 않고 고른 카드의 카테고리를 먼저 넣고 나머지 후보 카테고리를 중요도 순으로 채웁니다. 카테고리마다 대표 질문의 답변을 받고, 대표 질문의 답변이 모두 비었으면 다음 질문을 받습니다(카테고리마다 질문 ${c.collect.cardQuestionTries}개까지).</li>

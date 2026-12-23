@@ -172,6 +172,8 @@ export const rel = {
   categories: 'categories.json',
   regions: 'regions.json',
   rankings: (key: string) => join('categories', key, 'rankings.json'),
+  // 세부 대상이 아닌 카테고리의 1위 대조용 순위표
+  leaderTable: (key: string) => join('leaders', `${key}.json`),
   history: (key: string) => join('categories', key, 'history.json'),
   matrix: (key: string) => join('categories', key, 'matrix.json'),
   citations: (key: string) => join('categories', key, 'citations.json'),

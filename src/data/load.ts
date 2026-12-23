@@ -35,6 +35,8 @@ export type WeekData = {
   byKey: Map<string, Category>;
   category: (key: string) => CategoryData;
   question: (slug: string) => QuestionResultsResponse | null;
+  // 1위 대조에 쓰는 순위표. 세부 대상은 받아 둔 순위표를, 나머지는 대조용으로 받은 순위표를 쓴다.
+  leaderTable: (key: string) => CategoryRankingsResponse | null;
   // X-GenRank-Stale이 붙어 온 응답의 저장 위치
   stale: string[];
 };
@@ -79,6 +81,7 @@ export function loadWeek(store: Store, week: Week): WeekData {
       }
       return d;
     },
+    leaderTable: (key) => store.body<CategoryRankingsResponse>(week, rel.rankings(key)) ?? store.body<CategoryRankingsResponse>(week, rel.leaderTable(key)),
     question: (slug) => {
       if (!qCache.has(slug)) qCache.set(slug, track<QuestionResultsResponse>(rel.questionResults(slug)));
       return qCache.get(slug) ?? null;

@@ -8,7 +8,8 @@ import { formatInt, formatPct } from '../util/korean.ts';
 import { formatWeekShort } from '../util/week.ts';
 
 // compact: 카드 목록의 작은 그림, narrow: 휴대폰 폭에서 보는 상세 그림
-type Opts = { compact: boolean; narrow?: boolean; continuity: number[][]; id: string };
+// size: 놓일 자리의 폭과 높이. 그림을 늘리거나 줄이지 않아야 글자가 12px 안팎으로 보인다.
+type Opts = { compact: boolean; narrow?: boolean; size?: { w: number; h: number }; continuity: number[][]; id: string };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -30,8 +31,8 @@ export function compactRankSpec(spec: RankLineSpec): RankLineSpec {
 
 export function rankLineSvg(full: RankLineSpec, o: Opts): string {
   const spec = o.compact ? compactRankSpec(full) : full;
-  const W = o.compact ? 320 : o.narrow ? 360 : 680;
-  const H = o.compact ? 128 : o.narrow ? 240 : 300;
+  const W = o.size?.w ?? (o.compact ? 320 : o.narrow ? 320 : 680);
+  const H = o.size?.h ?? (o.compact ? 128 : o.narrow ? 240 : 300);
   const m = o.compact ? { l: 30, r: 0, t: 10, b: 20 } : o.narrow ? { l: 34, r: 0, t: 26, b: 30 } : { l: 40, r: 0, t: 26, b: 34 };
   // 오른쪽 끝 이름표: 이름을 폭 안으로 줄인 뒤 가장 긴 이름표에 맞춰 오른쪽 여백을 잡는다.
   // 그래프는 viewBox 단위로 늘고 줄므로 이 폭 안에 들면 휴대폰 폭에서도 잘리지 않는다.
@@ -115,8 +116,8 @@ export function rankLineSvg(full: RankLineSpec, o: Opts): string {
 export function barsSvg(spec: BarsSpec, opts: Opts): string {
   // 휴대폰 폭 상세 그림은 작은 그림 배치를 쓰되 폭과 줄 간격만 넓힌다.
   const o = opts.narrow ? { ...opts, compact: true } : opts;
-  const W = opts.narrow ? 360 : o.compact ? 320 : 680;
-  const labelW = opts.narrow ? 118 : o.compact ? 108 : 160;
+  const W = opts.size?.w ?? (opts.narrow || o.compact ? 320 : 680);
+  const labelW = o.compact ? 108 : 160;
   const valueW = o.compact ? 48 : 120;
   const hasPrev = spec.rows.some((r) => r.prev !== null);
   const rowH = opts.narrow ? (hasPrev ? 28 : 24) : o.compact ? (hasPrev ? 22 : 18) : hasPrev ? 34 : 28;
@@ -132,11 +133,11 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
   const parts: string[] = [];
 
   if (o.compact && spec.legend) {
-    parts.push(`<rect class="bar-focus" x="0" y="4" width="9" height="9"/><text class="ax" x="13" y="12">이번 주</text>`);
+    parts.push(`<rect class="bar-now" x="0" y="4" width="9" height="9"/><text class="ax" x="13" y="12">이번 주</text>`);
     parts.push(`<rect class="bar-prev" x="64" y="4" width="9" height="9"/><text class="ax" x="77" y="12">지난주</text>`);
   }
   if (!o.compact && spec.legend) {
-    parts.push(`<rect class="bar-focus" x="${labelW}" y="6" width="10" height="10"/>`);
+    parts.push(`<rect class="bar-now" x="${labelW}" y="6" width="10" height="10"/>`);
     parts.push(`<text class="ax" x="${labelW + 14}" y="15">${esc(spec.legend.now)}</text>`);
     parts.push(`<rect class="bar-prev" x="${labelW + 170}" y="6" width="10" height="10"/>`);
     parts.push(`<text class="ax" x="${labelW + 184}" y="15">${esc(spec.legend.prev)}</text>`);
@@ -147,7 +148,7 @@ export function barsSvg(spec: BarsSpec, opts: Opts): string {
     const y0 = top + i * rowH;
     const mainH = hasPrev ? (o.compact ? 9 : 13) : o.compact ? 11 : 16;
     const mid = y0 + rowH / 2;
-    parts.push(`<text class="ax lab-row${r.role === 'focus' ? ' lab-focus' : ''}" x="${labelW - 8}" y="${r1(mid) + 4}" text-anchor="end">${esc(fitWidth(r.label, labelW - 12))}</text>`);
+    parts.push(`<text class="ax lab-row${r.role === 'muted' ? '' : ` lab-${r.role}`}" x="${labelW - 8}" y="${r1(mid) + 4}" text-anchor="end">${esc(fitWidth(r.label, labelW - 12))}</text>`);
     if (hasPrev) {
       parts.push(`<rect class="bar-${r.role}" x="${labelW}" y="${r1(mid - mainH)}" width="${r1(barW(r.value))}" height="${mainH}"/>`);
       parts.push(`<rect class="bar-prev" x="${labelW}" y="${r1(mid + 1)}" width="${r1(barW(r.prev ?? 0))}" height="${mainH - 3}"/>`);

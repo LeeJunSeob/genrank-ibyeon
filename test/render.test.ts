@@ -262,7 +262,7 @@ test('화면에 API 필드 이름과 "업종"을 쓰지 않고, 교정한 문안
   assert.ok(about.includes('비중 변화(%p)를 30으로 나눈 값입니다'));
   assert.ok(about.includes('0.05를 더합니다'));
   const index = readFileSync(join(out, 'index.html'), 'utf8');
-  assert.ok(index.includes('세부 대상으로 골라'));
+  assert.match(index, /카테고리 [\d,]+곳의 1위를 지난주와 대조하고, 세부 대상 [\d,]+곳에서/);
   assert.ok(!index.includes('관심 상위'));
   assert.ok(index.includes('열 때마다 API를 호출하지 않습니다'));
   rmSync(out, { recursive: true, force: true });
@@ -294,8 +294,35 @@ test('첫 화면 머리말은 짧고 측정 상태는 한 줄 요약 뒤에 접�
   const intro = /<p class="intro">([^<]+)<\/p>/.exec(index)![1];
   assert.ok(intro.length <= 90, `소개 문단이 ${intro.length}자입니다`);
   assert.match(index, /<details class="status"><summary>측정 주 <strong>2026-12-13<\/strong> 확정, <span class="notice">2026-12-20 주 측정 중<\/span><\/summary>/);
-  assert.ok(index.indexOf('class="cards') - index.indexOf('<main') < 3000, '첫 카드 앞 내용이 깁니다');
+  // 접어 둔 상태 설명과 1위 교체 표를 뺀, 첫 카드 앞에 바로 보이는 글의 양
+  const before = index
+    .slice(index.indexOf('<main'), index.indexOf('class="cards'))
+    .replace(/<\/summary>[\s\S]*?<\/details>/g, '')
+    .replace(/<[^>]+>/g, '')
+    .replace(/\s+/g, ' ');
+  assert.ok(before.length < 420, `첫 카드 앞에 보이는 글이 ${before.length}자입니다`);
   rmSync(out, { recursive: true, force: true });
+});
+
+test('1위 교체 칸 판: 비교한 카테고리마다 칸 하나를 두고, 칠한 칸과 표의 줄 수가 1위 교체 수와 같다', () => {
+  const { index, out } = buildSite();
+  const { checked, changes } = site.latest!.leaders;
+  assert.ok(checked.size > 0 && changes.length > 0);
+  const map = index.slice(index.indexOf('class="wall-map"'), index.indexOf('class="wall-read"'));
+  assert.equal((map.match(/<i[ >]|<a /g) ?? []).length, checked.size);
+  assert.equal((map.match(/data-now=/g) ?? []).length, changes.length);
+  const list = index.slice(index.indexOf('class="wall-list"'), index.indexOf('class="filters"'));
+  assert.equal((list.match(/<tr><th scope="row">/g) ?? []).length, changes.length);
+  assert.ok(index.includes(`${checked.size}곳 중`) && index.includes(`${changes.length}곳 교체`));
+  rmSync(out, { recursive: true, force: true });
+});
+
+test('핵심 대비: 순위 급변 카드의 숫자는 근거 숫자 표와 같고, 오른 쪽과 내린 쪽을 나눈다', () => {
+  const card = site.latest!.cards.find((c) => c.kind === 'rank' && c.versus.length === 2)!;
+  assert.deepEqual(card.versus.map((v) => v.tone), ['up', 'down']);
+  const factOf = (name: string) => card.facts.find((f) => f.label.includes(name) && f.label.includes('이번 주 순위'))!.value;
+  assert.equal(card.versus[0].now, factOf(card.versus[0].name));
+  assert.equal(card.versus[1].now.replace('순위 밖', '순위표 밖'), factOf(card.versus[1].name));
 });
 
 test('카드 상세: 서비스별 언급 순서 표를 먼저 두고 발췌는 접으며 브랜드 이름을 굵게 한다', () => {

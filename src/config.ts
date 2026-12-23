@@ -24,6 +24,8 @@ export const config = {
     historyWeeks: 26,
     historyTop: 10,
     rankingsLimit: 50,
+    // 1위 대조용 순위표에서 받는 줄 수. 지난주 1위가 이 밖으로 밀려나면 이름을 비워 둔다.
+    leaderTableLimit: 30,
     matrixLimit: 15,
     citationsLimit: 20,
     citationsUrls: 1,

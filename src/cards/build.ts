@@ -43,11 +43,14 @@ export type BarsSpec = {
   // 수치 표 머리글에 쓰는 값 이름(비율, 비중, 합계). 없으면 단위로 정한다.
   valueName?: string;
   // ci: 이번 주 값의 95% 신뢰구간(Wilson). 막대 위에 얇은 선으로 그린다.
-  rows: { label: string; value: number; prev: number | null; ci: [number, number] | null; note: string; role: 'focus' | 'muted' }[];
+  rows: { label: string; value: number; prev: number | null; ci: [number, number] | null; note: string; role: 'focus' | 'low' | 'muted' }[];
   legend: { now: string; prev: string } | null;
 };
 
 export type ChartSpec = RankLineSpec | BarsSpec;
+
+// 카드의 핵심 대비. up은 오르거나 많은 쪽, down은 내리거나 적은 쪽이며 화면에서 같은 색을 쓴다.
+export type VersusSide = { tone: 'up' | 'down'; name: string; now: string; before: string };
 
 export type AnswerQuote = {
   // 서비스 이름(표기표)과 API가 준 모델 이름
@@ -78,6 +81,7 @@ export type Card = {
   interest: number;
   rankHeight: number;
   facts: Fact[];
+  versus: VersusSide[];
   primary: ChartSpec | null;
   related: ChartSpec[];
   question: { slug: string; text: string; regional: boolean } | null;
@@ -133,6 +137,7 @@ export function serviceBarsSpec(
   labels: Record<string, string>,
   z: number,
   focusModels: string[] = [],
+  lowModel = '',
 ): BarsSpec | null {
   if (!matrix) return null;
   const i = entityId ? matrix.rows.findIndex((r) => r.id === entityId) : 0;
@@ -150,7 +155,7 @@ export function serviceBarsSpec(
       prev: null,
       ci: r.ci,
       note: `${formatInt(r.trials)}회 중 ${formatInt(r.mentions)}회`,
-      role: focusModels.includes(r.model_id) ? ('focus' as const) : ('muted' as const),
+      role: focusModels.includes(r.model_id) ? ('focus' as const) : r.model_id === lowModel ? ('low' as const) : ('muted' as const),
     })),
     legend: null,
   };
@@ -161,6 +166,7 @@ export function citationBarsSpec(
   prev: CategoryCitationsResponse | null,
   z: number,
   focusTypes: string[] = [],
+  lowType = '',
 ): BarsSpec | null {
   if (!now || now.answers.length === 0) return null;
   const sNow = typeShares(now);
@@ -183,7 +189,7 @@ export function citationBarsSpec(
       prev: r.p,
       ci: counts.get(r.t) ? wilson(counts.get(r.t)!.k, counts.get(r.t)!.n, z) : null,
       note: counts.get(r.t) ? `${formatInt(counts.get(r.t)!.n)}건 중 ${formatInt(counts.get(r.t)!.k)}건` : '',
-      role: focusTypes.includes(r.t) ? ('focus' as const) : ('muted' as const),
+      role: focusTypes.includes(r.t) ? ('focus' as const) : r.t === lowType ? ('low' as const) : ('muted' as const),
     })),
     legend: sPrev ? { now: `이번 주(${now.week_start})`, prev: `지난주(${prev?.week_start})` } : null,
   };
@@ -291,6 +297,42 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
   }
 }
 
+function versusFor(a: Anomaly): VersusSide[] {
+  switch (a.kind) {
+    case 'rank': {
+      const out: VersusSide[] = [
+        {
+          tone: a.sub === 'down' ? 'down' : 'up',
+          name: a.entity.name,
+          now: `${a.rank}위`,
+          before: a.previousRank === null ? '지난주 순위 없음' : `지난주 ${a.previousRank}위`,
+        },
+      ];
+      if (a.displaced) out.push({ tone: 'down', name: a.displaced.name, now: a.displaced.rank === null ? '순위 밖' : `${a.displaced.rank}위`, before: '지난주 1위' });
+      return out;
+    }
+    case 'split':
+      return [
+        { tone: 'up', name: a.high.name, now: formatPct(a.high.rate ?? 0), before: `${formatInt(a.high.trials)}회 중 ${formatInt(a.high.mentions)}회 언급` },
+        { tone: 'down', name: a.low.name, now: formatPct(a.low.rate ?? 0), before: `${formatInt(a.low.trials)}회 중 ${formatInt(a.low.mentions)}회 언급` },
+      ];
+    case 'regional':
+      return [
+        {
+          tone: 'up',
+          name: a.top.name,
+          now: `${formatInt(a.top.mentions)}회`,
+          before: `${a.region.name} 4주 언급 수, ${a.nationalMatch ? `전국 ${a.nationalMatch.rank}위(추정)` : '전국 순위 밖'}`,
+        },
+      ];
+    case 'citation':
+      return [
+        { tone: 'up', name: TYPE_LABEL[a.gain.type] ?? a.gain.type, now: formatPct(a.gain.now), before: `지난주 ${formatPct(a.gain.prev)}` },
+        { tone: 'down', name: TYPE_LABEL[a.loss.type] ?? a.loss.type, now: formatPct(a.loss.now), before: `지난주 ${formatPct(a.loss.prev)}` },
+      ];
+  }
+}
+
 function focusName(a: Anomaly): string | null {
   if (a.kind === 'regional') return a.top.name;
   if (a.kind === 'citation') return null;
@@ -340,7 +382,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
     if (cit) related.push(cit);
   } else if (a.kind === 'split') {
-    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z, [a.high.model_id, a.low.model_id]);
+    primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z, [a.high.model_id], a.low.model_id);
     const line = rankLineSpec(d.history, [a.entity.id], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
     const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
@@ -357,7 +399,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     const line = rankLineSpec(d.history, a.nationalMatch ? [a.nationalMatch.id] : [], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
   } else {
-    primary = citationBarsSpec(d.citations, d.citationsPrev, z, [a.gain.type, a.loss.type]);
+    primary = citationBarsSpec(d.citations, d.citationsPrev, z, [a.gain.type], a.loss.type);
     const line = rankLineSpec(d.history, leaderId ? [leaderId] : [], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
   }
@@ -381,6 +423,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     interest: s.interest,
     rankHeight: s.rankHeight,
     facts,
+    versus: versusFor(a),
     primary,
     related,
     question: result

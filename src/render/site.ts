@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { buildCard } from '../cards/build.ts';
 import type { Config } from '../config.ts';
 import { loadWeek, type WeekData } from '../data/load.ts';
-import { buildReport, leaderChanges } from '../detect/index.ts';
+import { buildReport } from '../detect/index.ts';
+import { leaderBoard } from '../detect/leaders.ts';
 import { uniqueCardIds } from '../detect/score.ts';
 import type { Store } from '../store/store.ts';
 import { aboutPage, archivePage, cardPage, reportPage, type Site, type WeekBuild } from './pages.ts';
@@ -22,7 +23,7 @@ export function buildWeek(data: WeekData, cfg: Config): WeekBuild {
     cards: report.cards.map((s, i) => ({ ...buildCard(s, data, cfg), id: ids[i] })),
     candidates: report.all.length,
     eligible: report.eligible.length,
-    leaderChanges: leaderChanges(data),
+    leaders: leaderBoard(data),
   };
 }
 

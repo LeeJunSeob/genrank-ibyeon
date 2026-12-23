@@ -5,6 +5,7 @@ import { buildCard } from '../cards/build.ts';
 import type { Config } from '../config.ts';
 import { loadWeek, type WeekData } from '../data/load.ts';
 import { buildReport, leaderChanges } from '../detect/index.ts';
+import { uniqueCardIds } from '../detect/score.ts';
 import type { Store } from '../store/store.ts';
 import { aboutPage, archivePage, cardPage, reportPage, type Site, type WeekBuild } from './pages.ts';
 import { siteCss } from './style.ts';
@@ -14,10 +15,11 @@ const ASSET_DIR = join(dirname(fileURLToPath(import.meta.url)), 'assets');
 // 한 주의 자료로 리포트(카드)를 만든다.
 export function buildWeek(data: WeekData, cfg: Config): WeekBuild {
   const report = buildReport(data, cfg);
+  const ids = uniqueCardIds(report.cards.map((s) => s.anomaly));
   return {
     week: data.week,
     data,
-    cards: report.cards.map((s) => buildCard(s, data, cfg)),
+    cards: report.cards.map((s, i) => ({ ...buildCard(s, data, cfg), id: ids[i] })),
     candidates: report.all.length,
     eligible: report.eligible.length,
     leaderChanges: leaderChanges(data),

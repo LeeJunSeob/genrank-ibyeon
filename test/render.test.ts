@@ -10,6 +10,8 @@ import { rankLineSvg, barsSvg, approxWidth, spreadLabels, LABEL_MAX } from '../s
 import { Store } from '../src/store/store.ts';
 import { cleanAnswer, excerptAround } from '../src/cards/excerpt.ts';
 import { josa } from '../src/util/korean.ts';
+import { anomalyId, safeName, uniqueCardIds } from '../src/detect/score.ts';
+import type { Anomaly } from '../src/detect/types.ts';
 import { parseDotenv } from '../src/util/env.ts';
 import { surfaceLabel, withModel } from '../src/util/surface.ts';
 
@@ -187,6 +189,37 @@ test('순위 추이 설명은 받는 범위(한 번이라도 상위 10위에 든
   }
   const html = cardPage(site, cards.find((c) => c.primary?.type === 'rankLine')!);
   assert.ok(html.includes('빈칸은 순위 기록이 없는 주'));
+});
+
+test('카드 파일 이름: 한글이 빠진 자리의 줄표를 하나로 줄이고 앞뒤 줄표를 없애며, 같은 주에 겹치면 짧은 해시로 구분한다', () => {
+  assert.equal(safeName('rank-leader-services-health-mental-마음 숲 1577-0199'), 'rank-leader-services-health-mental-1577-0199');
+  assert.equal(safeName('rank-leader-services-health-dermatology-차앤박피부과'), 'rank-leader-services-health-dermatology');
+  const split = (slug: string) => ({ kind: 'split', categoryKey: 'services-fitness-gyms', entity: { slug } }) as unknown as Anomaly;
+  const citation = { kind: 'citation', categoryKey: 'services-legal-criminal' } as unknown as Anomaly;
+  const ids = uniqueCardIds([split('강남짐'), split('역삼짐'), citation]);
+  assert.equal(anomalyId(split('강남짐')), 'split-services-fitness-gyms');
+  assert.match(ids[0], /^split-services-fitness-gyms-[0-9a-f]{6}$/);
+  assert.match(ids[1], /^split-services-fitness-gyms-[0-9a-f]{6}$/);
+  assert.notEqual(ids[0], ids[1]);
+  assert.equal(ids[2], 'citation-services-legal-criminal');
+  // 순서가 바뀌어도 같은 카드는 같은 이름을 받는다
+  assert.equal(uniqueCardIds([split('역삼짐'), split('강남짐')])[1], ids[0]);
+});
+
+test('정적 사이트: 카드 파일 이름은 영문 소문자, 숫자, 줄표 하나로만 이어지고 내부 링크는 모두 있는 파일을 가리킨다', () => {
+  const out = mkdtempSync(join(tmpdir(), 'genrank-links-'));
+  writeSite(site, out);
+  const files = walk(out);
+  const cards = files.filter((p) => /[\\/]cards[\\/]/.test(p)).map((p) => p.split(/[\\/]/).pop()!);
+  assert.ok(cards.length > 0);
+  for (const f of cards) assert.match(f, /^[a-z0-9]+(-[a-z0-9]+)*\.html$/);
+  for (const p of files.filter((x) => x.endsWith('.html'))) {
+    const html = readFileSync(p, 'utf8');
+    for (const m of html.matchAll(/href="([^"#:]+\.(?:html|css))"/g)) {
+      assert.ok(existsSync(join(p, '..', m[1])), `${p}의 링크 ${m[1]}가 가리키는 파일이 없습니다`);
+    }
+  }
+  rmSync(out, { recursive: true, force: true });
 });
 
 test('.env는 따옴표와 주석을 처리해 읽는다', () => {

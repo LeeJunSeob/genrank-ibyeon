@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Category } from '../api/types.ts';
 import type { Config } from '../config.ts';
 import { KIND_ORDER, type Anomaly, type Scored } from './types.ts';
@@ -86,16 +87,35 @@ export function idOf(s: Scored): string {
   return anomalyId(s.anomaly);
 }
 
-export function anomalyId(a: Anomaly): string {
-  const safe = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '');
+// 후보를 구분하는 원래 이름(브랜드 slug가 한글이면 한글이 그대로 든다)
+export function anomalyKey(a: Anomaly): string {
   switch (a.kind) {
     case 'rank':
-      return safe(`rank-${a.sub}-${a.categoryKey}-${a.entity.slug}`);
+      return `rank-${a.sub}-${a.categoryKey}-${a.entity.slug}`;
     case 'split':
-      return safe(`split-${a.categoryKey}-${a.entity.slug}`);
+      return `split-${a.categoryKey}-${a.entity.slug}`;
     case 'regional':
-      return safe(`regional-${a.categoryKey}-${a.region.slug}`);
+      return `regional-${a.categoryKey}-${a.region.slug}`;
     case 'citation':
-      return safe(`citation-${a.categoryKey}`);
+      return `citation-${a.categoryKey}`;
   }
+}
+
+// 파일 이름에 쓸 수 있는 글자(영문 소문자, 숫자, 줄표)만 남긴다. 빠진 글자 자리의 줄표는 하나로 줄이고 앞뒤 줄표는 없앤다.
+export function safeName(v: string): string {
+  return v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+export function anomalyId(a: Anomaly): string {
+  return safeName(anomalyKey(a));
+}
+
+// 한 주의 카드 파일 이름. 한글이 빠져 이름이 겹치면 겹친 카드마다 원래 이름의 짧은 해시를 붙여 구분한다.
+export function uniqueCardIds(anomalies: Anomaly[]): string[] {
+  const base = anomalies.map(anomalyId);
+  const count = new Map<string, number>();
+  for (const id of base) count.set(id, (count.get(id) ?? 0) + 1);
+  return base.map((id, i) =>
+    (count.get(id) ?? 0) > 1 ? `${id}-${createHash('sha1').update(anomalyKey(anomalies[i])).digest('hex').slice(0, 6)}` : id,
+  );
 }

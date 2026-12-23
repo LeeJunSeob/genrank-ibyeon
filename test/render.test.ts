@@ -8,7 +8,7 @@ import { prepareSite, writeSite } from '../src/render/site.ts';
 import { cardPage, orderRows, reportPage } from '../src/render/pages.ts';
 import { rankLineSvg, barsSvg, approxWidth, spreadLabels, LABEL_MAX } from '../src/render/svg.ts';
 import { Store } from '../src/store/store.ts';
-import { excerptAround } from '../src/cards/excerpt.ts';
+import { cleanAnswer, excerptAround } from '../src/cards/excerpt.ts';
 import { josa } from '../src/util/korean.ts';
 import { parseDotenv } from '../src/util/env.ts';
 import { surfaceLabel, withModel } from '../src/util/surface.ts';
@@ -140,6 +140,41 @@ test('답변 발췌는 브랜드 이름 둘레만 짧게 떼어 낸다', () => {
   assert.ok(ex.text.includes('맞닿음'));
   assert.ok(ex.text.length <= 90);
   assert.equal(excerptAround('짧은 답변', '없는이름', 80).found, false);
+});
+
+test('답변 발췌: 서식 기호와 주소의 추적 꼬리만 걷어 내고 낱말은 바꾸지 않는다', () => {
+  const raw = [
+    '### 추천 목록[1] [2]',
+    '',
+    '**무비랩**은 [강조 표시 시작] 요금이 낮다 [강조 표시 끝] 는 평이 많다. [1, 2, 3]',
+    '- 자세한 내용은 ([movielab.example](https://movielab.example/plan?utm_source=openai)) 참고',
+    '- 상품 [[무비랩] 연간 이용권](https://shop.example/item?p=1&utm_medium=ai&tr=x) 있음',
+    '주소 https://news.example/a?utm_source=openai 와 https://news.example/b?id=3&utm_campaign=x',
+    '',
+    '| 이름 | 특징 | 지역 |',
+    '|---|:---:|---|',
+    '| 무비랩 | 요금이 낮음 | - |',
+    '| 온스크린 | 작품 수가 많음 | 서울 |',
+    '',
+    '---',
+    '> 인용한 문장이다.',
+  ].join('\n');
+  const t = cleanAnswer(raw);
+  for (const mark of ['**', '###', '|', '---', '[강조 표시', '](', '[1]', '[1, 2, 3]', 'utm_', '> ']) {
+    assert.ok(!t.includes(mark), `${mark}가 남았습니다: ${t}`);
+  }
+  // 낱말은 그대로 남는다
+  for (const word of ['추천 목록', '무비랩은', '요금이 낮다', '(movielab.example)', '[무비랩] 연간 이용권', 'https://news.example/a', 'https://news.example/b?id=3', '인용한 문장이다.']) {
+    assert.ok(t.includes(word), `${word}가 사라졌습니다: ${t}`);
+  }
+  // 표의 머리 행은 빼고, 내용 행은 칸을 쉼표로 이은 평문이 된다
+  assert.ok(!t.includes('이름, 특징'));
+  assert.ok(t.includes('무비랩, 요금이 낮음.'));
+  assert.ok(t.includes('온스크린, 작품 수가 많음, 서울.'));
+  // 밑줄이 든 낱말은 지우지 않는다
+  assert.equal(cleanAnswer('snake_case 표기'), 'snake_case 표기');
+  // 발췌에도 같은 처리가 들어간다
+  assert.ok(!excerptAround(raw, '온스크린', 80).text.includes('|'));
 });
 
 test('.env는 따옴표와 주석을 처리해 읽는다', () => {

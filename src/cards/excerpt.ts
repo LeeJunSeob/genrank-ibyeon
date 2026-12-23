@@ -2,12 +2,66 @@
 
 export type Excerpt = { text: string; found: boolean };
 
-function clean(text: string): string {
-  return text.replace(/\s+/g, ' ').replace(/[*#>`_]/g, '').trim();
+// 표의 한 행이면 칸 목록, 아니면 null. 구분 행(|---|)은 빈 목록이다.
+function tableCells(line: string): string[] | null {
+  const t = line.trim();
+  if (!/^\|.*\|$/.test(t)) return null;
+  const cells = t.slice(1, -1).split('|').map((c) => c.trim());
+  if (cells.every((c) => /^:?-{2,}:?$/.test(c))) return [];
+  return cells.filter((c) => c !== '' && c !== '-');
+}
+
+// 주소의 추적 꼬리(utm_source 등)만 걷어 낸다.
+function stripTracking(text: string): string {
+  return text.replace(/(https?:\/\/[^\s)\]]+)/g, (url) => {
+    const q = url.indexOf('?');
+    if (q < 0) return url;
+    const kept = url
+      .slice(q + 1)
+      .split('&')
+      .filter((p) => p !== '' && !/^utm_[a-z]+=/i.test(p));
+    return url.slice(0, q) + (kept.length ? `?${kept.join('&')}` : '');
+  });
+}
+
+// 답변을 화면에 내기 전에 서식 기호만 걷어 낸다. 낱말은 바꾸지 않는다.
+// 굵게와 기울임, 제목과 목록 기호, 인용 기호, 링크 문법(글자만 남김), 각주 번호([1], [1, 2]),
+// "[강조 표시 시작]" 같은 표시, 주소의 추적 꼬리를 없애고, 표는 구분 행과 머리 행을 빼고 행마다 칸을 쉼표로 이어 평문으로 바꾼다.
+export function cleanAnswer(raw: string): string {
+  const lines = stripTracking(raw.replace(/\r\n?/g, '\n')).split('\n');
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const cells = tableCells(lines[i]);
+    if (cells !== null) {
+      const next = i + 1 < lines.length ? tableCells(lines[i + 1]) : null;
+      // 바로 아래가 구분 행이면 머리 행이다
+      if (cells.length === 0 || (next !== null && next.length === 0)) continue;
+      const row = cells.join(', ');
+      out.push(/[.!?]$/.test(row) ? row : `${row}.`);
+      continue;
+    }
+    let line = lines[i];
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) continue; // 가로줄
+    line = line
+      .replace(/^\s*#{1,6}\s+/, '')
+      .replace(/^\s*>\s?/, '')
+      .replace(/^\s*[-*+]\s+/, '');
+    out.push(line);
+  }
+  return out
+    .join(' ')
+    .replace(/\[강조 표시 (시작|끝)\]/g, ' ')
+    .replace(/!?\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\((?:[^()\s]|\([^()\s]*\))*\)/g, '$1')
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, '')
+    .replace(/\*+|__|`/g, '')
+    .replace(/\(\s*\)/g, '')
+    .replace(/\s+([.,!?)])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function excerptAround(raw: string, needle: string | null, maxChars: number): Excerpt {
-  const text = clean(raw);
+  const text = cleanAnswer(raw);
   if (text.length === 0) return { text: '', found: false };
   const idx = needle ? text.indexOf(needle) : -1;
   if (idx < 0) {

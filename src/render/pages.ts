@@ -494,6 +494,7 @@ export function aboutPage(site: Site): string {
 <ul>
 <li>모든 숫자와 답변 원문의 출처는 GenRank.com입니다. 데이터 화면과 카드마다 "출처: GenRank.com"과 측정 주를 적습니다.</li>
 <li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 뗀 값을 GenRank.com의 결과처럼 보이지 않도록 자체 계산값을 구분해 적고, 답변 원문은 짧게 발췌한 뒤 GenRank.com 카테고리 페이지로 잇습니다.</li>
+<li>답변 발췌는 굵게 표시, 링크 문법, 표 기호, 각주 번호, "[강조 표시 시작]" 같은 서식 기호와 주소 뒤의 추적용 꼬리표만 걷어 내고 표의 행은 칸을 쉼표로 이은 평문으로 바꾸며, 낱말은 바꾸지 않습니다.</li>
 <li>GenRank.com의 측정 방법은 <a href="${esc(c.site.methodologyUrl)}" rel="noopener">방법론 페이지</a>에 있습니다.</li>
 </ul>
 </div>`,

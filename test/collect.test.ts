@@ -183,6 +183,37 @@ test('history 잇기: 이번 주 순위를 붙이고 오래된 주를 덜어 낸
   assert.equal(h.points.length, official.points.length);
 });
 
+test('history 잇기: API처럼 한 번이라도 상위 10위에 든 브랜드는 10위 밖 순위도 잇고, 처음 보는 10위 밖 브랜드는 넣지 않는다', () => {
+  const meta = { api_version: 'v2', language: 'ko', scope: 'national', region_id: null, methodology_version: '7.2', week_start: '2026-12-13', measured_at: null, generated_at: '' };
+  const prev = {
+    meta,
+    category: { key: 'c', name_ko: 'c', name_en: 'c', level: 2, geo_mode: 'country' },
+    weeks: [
+      { week_start: '2026-11-29', methodology_version: '7.2' },
+      { week_start: '2026-12-06', methodology_version: '7.2' },
+    ],
+    entities: [
+      { id: 'a', slug: 'a', name: 'A', current_rank: 3 },
+      { id: 'old', slug: 'old', name: 'Old', current_rank: 30 },
+    ],
+    points: [
+      { week_start: '2026-11-29', entity_id: 'old', rank: 2, score: 1 },
+      { week_start: '2026-12-06', entity_id: 'old', rank: 30, score: 1 },
+      { week_start: '2026-12-06', entity_id: 'a', rank: 3, score: 1 },
+    ],
+  } as unknown as CategoryHistoryResponse;
+  const row = (id: string, rank: number) => ({ id, slug: id, name: id.toUpperCase(), rank, score: 1 });
+  const rk = { meta: { ...meta, week_start: '2026-12-13' }, week_start: '2026-12-13', methodology_version: '7.2', rankings: [row('b', 1), row('new', 12), row('a', 15), row('old', 40)] } as unknown as CategoryRankingsResponse;
+  // 2주만 남기면 old가 2위였던 2026-11-29 주가 빠져 old는 한 번도 10위 안에 들지 않은 브랜드가 된다
+  const h = extendHistory(prev, rk, 2, 10);
+  const at = (id: string) => h.points.filter((p) => p.entity_id === id).map((p) => [p.week_start, p.rank]);
+  assert.deepEqual(at('a'), [['2026-12-06', 3], ['2026-12-13', 15]]);
+  assert.deepEqual(at('b'), [['2026-12-13', 1]]);
+  assert.deepEqual(at('new'), []);
+  assert.deepEqual(at('old'), []);
+  assert.deepEqual(h.entities.map((e) => e.id).sort(), ['a', 'b']);
+});
+
 test('지역 질문 고르기: 업종 수와 질문 수 상한을 지킨다', () => {
   const regions = (JSON.parse(readFileSync(join(FIX, 'weeks', WEEK, rel.regions), 'utf8')) as Stored<RegionsResponse>).body.regions;
   const pairs = pickRegionalPairs(regions, ['food-cafe'], { ...config.collect, regionalLeafLimit: 2, regionalQuestionLimit: 4 });

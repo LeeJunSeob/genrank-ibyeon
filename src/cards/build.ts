@@ -92,6 +92,7 @@ export function rankLineSpec(
   focusIds: string[],
   catName: string,
   continuity: number[][],
+  top: number,
 ): RankLineSpec | null {
   if (!history || history.weeks.length < 2) return null;
   const weeks = history.weeks.map((w) => w.week_start);
@@ -114,8 +115,8 @@ export function rankLineSpec(
     type: 'rankLine',
     title: `${catName} 순위 ${weeks.length}주 추이`,
     caption:
-      `GenRank 원값(전국 순위). 각 주 상위 ${Math.max(10, maxSeen)}위까지만 제공되어 그 밖으로 나간 주는 선을 비웠다.` +
-      (broken ? ' 세로 점선은 방법론 메이저 버전이 바뀐 곳으로, 그 앞뒤는 비교하지 않는다.' : ''),
+      `전국 순위(GenRank 원값)입니다. 이 기간에 한 번이라도 상위 ${top}위에 든 브랜드만 그리며, 그 브랜드가 ${top}위 밖으로 내려간 주의 순위도 API가 함께 주므로 그대로 그렸습니다. 순위 기록이 없는 주는 선을 비웠습니다.` +
+      (broken ? ' 세로 점선은 방법론 메이저 버전이 바뀐 곳으로, 그 앞뒤는 비교하지 않습니다.' : ''),
     weeks,
     versions,
     series,
@@ -330,14 +331,14 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
   const leaderId = d.rankings?.rankings.find((r) => r.rank === 1)?.id ?? null;
 
   if (a.kind === 'rank') {
-    primary = rankLineSpec(d.history, [a.entity.id, a.displaced?.id ?? ''], catName, continuity);
+    primary = rankLineSpec(d.history, [a.entity.id, a.displaced?.id ?? ''], catName, continuity, cfg.collect.historyTop);
     const bars = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z);
     if (bars) related.push(bars);
     const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
     if (cit) related.push(cit);
   } else if (a.kind === 'split') {
     primary = serviceBarsSpec(d.matrix, a.entity.id, minTrials, labels, z, [a.high.model_id, a.low.model_id]);
-    const line = rankLineSpec(d.history, [a.entity.id], catName, continuity);
+    const line = rankLineSpec(d.history, [a.entity.id], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
     const cit = citationBarsSpec(d.citations, d.citationsPrev, z);
     if (cit) related.push(cit);
@@ -350,11 +351,11 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
       const r = data.question(p.slug);
       if (r) related.push(regionalBarsSpec(r, p.region.name_ko, p.region.aliases, d.rankings, ''));
     }
-    const line = rankLineSpec(d.history, a.nationalMatch ? [a.nationalMatch.id] : [], catName, continuity);
+    const line = rankLineSpec(d.history, a.nationalMatch ? [a.nationalMatch.id] : [], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
   } else {
     primary = citationBarsSpec(d.citations, d.citationsPrev, z, [a.gain.type, a.loss.type]);
-    const line = rankLineSpec(d.history, leaderId ? [leaderId] : [], catName, continuity);
+    const line = rankLineSpec(d.history, leaderId ? [leaderId] : [], catName, continuity, cfg.collect.historyTop);
     if (line) related.push(line);
   }
 

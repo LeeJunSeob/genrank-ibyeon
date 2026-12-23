@@ -82,7 +82,10 @@ export function selectTargets(
   return { targets, leaderChanges };
 }
 
-// 지난주에 저장한 history에 이번 주 rankings 상위를 이어 붙인다. history 호출 1건을 아낀다.
+// 지난주에 저장한 history에 이번 주 rankings를 이어 붙인다. history 호출 1건을 아낀다.
+// API의 history는 남은 주 가운데 한 번이라도 상위 top위에 든 브랜드의 주별 순위를 top위 밖이어도 함께 준다.
+// 잇기도 같게 한다: 이번 주 top위 안의 브랜드와 이미 추적 중인 브랜드의 이번 주 순위(rankings에 있는 만큼)를 붙이고,
+// 남은 주에서 한 번도 top위 안에 들지 못한 브랜드는 덜어 낸다.
 export function extendHistory(
   prev: CategoryHistoryResponse,
   rankings: CategoryRankingsResponse,
@@ -92,12 +95,14 @@ export function extendHistory(
   const week = rankings.week_start;
   const weeks = [...prev.weeks.filter((w) => w.week_start < week), { week_start: week, methodology_version: rankings.methodology_version }].slice(-maxWeeks);
   const keep = new Set(weeks.map((w) => w.week_start));
+  const tracked = new Set(prev.entities.map((e) => e.id));
   const newTop = rankings.rankings.filter((r) => r.rank <= top);
-  const points = [
+  const kept = [
     ...prev.points.filter((p) => keep.has(p.week_start) && p.week_start !== week),
-    ...newTop.map((r) => ({ week_start: week, entity_id: r.id, rank: r.rank, score: r.score })),
+    ...rankings.rankings.filter((r) => r.rank <= top || tracked.has(r.id)).map((r) => ({ week_start: week, entity_id: r.id, rank: r.rank, score: r.score })),
   ];
-  const ids = new Set(points.map((p) => p.entity_id));
+  const ids = new Set(kept.filter((p) => p.rank <= top).map((p) => p.entity_id));
+  const points = kept.filter((p) => ids.has(p.entity_id));
   const current = new Map(rankings.rankings.map((r) => [r.id, r]));
   const entities = new Map<string, CategoryHistoryResponse['entities'][number]>();
   for (const e of prev.entities) if (ids.has(e.id)) entities.set(e.id, { ...e, current_rank: current.get(e.id)?.rank ?? null });

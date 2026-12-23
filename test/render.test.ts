@@ -177,6 +177,18 @@ test('답변 발췌: 서식 기호와 주소의 추적 꼬리만 걷어 내고 �
   assert.ok(!excerptAround(raw, '온스크린', 80).text.includes('|'));
 });
 
+test('순위 추이 설명은 받는 범위(한 번이라도 상위 10위에 든 브랜드)를 적고, 그래프에 나온 가장 낮은 순위를 받는 범위처럼 적지 않는다', () => {
+  const cards = site.latest!.cards;
+  const specs = cards.flatMap((c) => [c.primary, ...c.related]).filter((s) => s?.type === 'rankLine');
+  assert.ok(specs.length > 0);
+  for (const s of specs) {
+    assert.ok(s!.caption.includes(`한 번이라도 상위 ${config.collect.historyTop}위에 든 브랜드`), s!.caption);
+    assert.ok(!/상위 \d+위까지만/.test(s!.caption), s!.caption);
+  }
+  const html = cardPage(site, cards.find((c) => c.primary?.type === 'rankLine')!);
+  assert.ok(html.includes('빈칸은 순위 기록이 없는 주'));
+});
+
 test('.env는 따옴표와 주석을 처리해 읽는다', () => {
   const env = parseDotenv('# 주석\nGENRANK_API_KEY="abc"\nGENRANK_PER_MINUTE=12 # 메모\n');
   assert.equal(env.GENRANK_API_KEY, 'abc');

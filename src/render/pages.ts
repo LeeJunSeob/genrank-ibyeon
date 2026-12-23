@@ -229,7 +229,7 @@ function chartTable(spec: ChartSpec): string {
     const n = spec.weeks.length;
     const from = Math.max(0, n - 8);
     const weeks = spec.weeks.slice(from);
-    return `<div class="table-scroll"><table><caption>최근 ${weeks.length}주 순위(GenRank 원값, 빈칸은 상위 ${spec.maxRank}위 밖)</caption>
+    return `<div class="table-scroll"><table><caption>최근 ${weeks.length}주 순위(GenRank 원값, 빈칸은 순위 기록이 없는 주)</caption>
 <thead><tr><th scope="col">브랜드</th>${weeks.map((w) => `<th scope="col">${formatWeekShort(w)}</th>`).join('')}</tr></thead>
 <tbody>${spec.series
       .map((s) => `<tr><th scope="row">${esc(s.name)}</th>${s.ranks.slice(from).map((r) => `<td class="num">${r ?? ''}</td>`).join('')}</tr>`)
@@ -478,7 +478,7 @@ export function aboutPage(site: Site): string {
 <ul>
 <li>AI 서비스별 언급 수는 최근 4주를 합친 값이라 한 주의 변화가 늦게 드러날 수 있습니다.</li>
 <li>순위표, 순위 추이, 서비스별 언급 수는 전국 기준만 있습니다. 지역은 질문 단위로만 볼 수 있습니다.</li>
-<li>순위 추이는 각 주 상위 ${c.collect.historyTop}위까지만 받으므로 그 밖으로 나간 주는 그래프에서 비워 둡니다.</li>
+<li>순위 추이는 API가 보관한 주(최대 ${c.collect.historyWeeks}주) 가운데 한 번이라도 상위 ${c.collect.historyTop}위에 든 브랜드만 받습니다. 그 브랜드가 ${c.collect.historyTop}위 밖으로 내려간 주의 순위도 함께 받으므로 그래프 세로축이 ${c.collect.historyTop}위보다 깊어질 수 있고, 순위 기록이 없는 주는 비워 둡니다.</li>
 <li>2026-10-18 이전 주는 인용 출처의 서비스별 집계가 없어 출처 이동을 비교하지 않습니다.</li>
 <li>지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻입니다(API 문서 previous_rank).</li>
 <li>GenRank가 제때 답하지 못해 이전에 계산해 둔 값을 보낸 응답(X-GenRank-Stale)은 화면 위쪽에 따로 알립니다.</li>

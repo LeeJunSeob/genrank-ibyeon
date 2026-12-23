@@ -17,10 +17,10 @@ import { anomalyId } from '../detect/score.ts';
 import { surfaceRates } from '../detect/serviceSplit.ts';
 import { KIND_LABEL, type Anomaly, type AnomalyKind, type Scored } from '../detect/types.ts';
 import { fillTemplate } from '../util/html.ts';
-import { formatInt, formatPct, formatPt } from '../util/korean.ts';
+import { formatInt, formatPct, formatPctRange, formatPt } from '../util/korean.ts';
 import { excerptAround } from './excerpt.ts';
 import { surfaceLabel, withModel } from '../util/surface.ts';
-import { citationText, rankText, regionalText, splitText, TYPE_LABEL, type Text } from './templates.ts';
+import { calcSubject, citationText, rankText, regionalText, splitText, TYPE_LABEL, type Text } from './templates.ts';
 
 export type Origin = 'genrank' | 'calc' | 'estimate';
 export type Fact = { label: string; value: string; origin: Origin };
@@ -40,6 +40,8 @@ export type BarsSpec = {
   title: string;
   caption: string;
   unit: 'pct' | 'count';
+  // 수치 표 머리글에 쓰는 값 이름(비율, 비중, 합계). 없으면 단위로 정한다.
+  valueName?: string;
   // ci: 이번 주 값의 95% 신뢰구간(Wilson). 막대 위에 얇은 선으로 그린다.
   rows: { label: string; value: number; prev: number | null; ci: [number, number] | null; note: string; role: 'focus' | 'muted' }[];
   legend: { now: string; prev: string } | null;
@@ -140,7 +142,7 @@ export function serviceBarsSpec(
   return {
     type: 'bars',
     title: `${row.name}의 AI 서비스별 언급 비율`,
-    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주), 비율은 자체 계산값(언급 수 / 답변 수). 막대 위 가는 선은 비율의 95% 신뢰구간(Wilson)이다.`,
+    caption: `언급 수와 답변 수는 GenRank 원값(${matrix.window.from_week} 주부터 ${matrix.window.to_week} 주까지 4주)이고, 비율은 자체 계산값(언급 수 / 답변 수)입니다. 막대 위 가는 선은 비율의 95% 신뢰구간(Wilson)입니다.`,
     unit: 'pct',
     rows: rates.map((r) => ({
       label: r.name,
@@ -171,8 +173,10 @@ export function citationBarsSpec(
   return {
     type: 'bars',
     title: '인용 출처 유형별 비중',
-    caption: '유형별로 그 유형 출처를 하나 이상 인용한 답변 수 / 답변 수. 답변 수는 GenRank 원값, 비중은 자체 계산값. 이번 주 막대 위 가는 선은 95% 신뢰구간(Wilson)이다.',
+    caption:
+      '유형별 비중은 그 유형 출처를 하나 이상 인용한 답변 수를 답변 수로 나눈 값입니다. 답변 수는 GenRank 원값이고, 비중은 자체 계산값입니다. 이번 주 막대 위 가는 선은 95% 신뢰구간(Wilson)입니다.',
     unit: 'pct',
+    valueName: '비중',
     rows: rows.map((r) => ({
       label: TYPE_LABEL[r.t] ?? r.t,
       value: r.n,
@@ -214,8 +218,8 @@ export function regionalBarsSpec(
     type: 'bars',
     title: `${regionName} 질문의 브랜드별 4주 언급 수`,
     caption:
-      '서비스별 언급 수(GenRank 원값, cells_4w)를 브랜드마다 더한 값으로, 합계는 자체 계산값. ' +
-      '전국 순위는 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 순위표 이름과 대조한 추정이다.',
+      '서비스별 언급 수(GenRank 원값, 최근 4주)를 브랜드마다 더한 값이며, 합계는 자체 계산값입니다. ' +
+      '전국 순위는 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 순위표 이름과 대조한 추정입니다.',
     unit: 'count',
     rows,
     legend: null,
@@ -235,7 +239,7 @@ function textFor(a: Anomaly, cat: string): Text {
   }
 }
 
-const ciText = (ci: [number, number] | null) => (ci ? `${formatPct(ci[0])}에서 ${formatPct(ci[1])}` : '계산 안 함');
+const ciText = (ci: [number, number] | null) => (ci ? formatPctRange(ci[0], ci[1]) : '계산 안 함');
 
 function factsFor(a: Anomaly, data: WeekData): Fact[] {
   switch (a.kind) {
@@ -249,15 +253,15 @@ function factsFor(a: Anomaly, data: WeekData): Fact[] {
       if (a.displaced) {
         f.push({ label: `지난주 1위 ${a.displaced.name}의 이번 주 순위`, value: a.displaced.rank === null ? '순위표 밖' : `${a.displaced.rank}위`, origin: 'genrank' });
       }
-      if (a.tenureWeeks !== null) f.push({ label: '지난주 1위의 연속 1위 기간(history로 셈)', value: `${a.tenureWeeks}주`, origin: 'calc' });
+      if (a.tenureWeeks !== null) f.push({ label: '지난주 1위의 연속 1위 기간(주별 순위 기록으로 계산)', value: `${a.tenureWeeks}주`, origin: 'calc' });
       return f;
     }
     case 'split':
       return [
         { label: `${withModel(a.high.name, a.high.model)} 언급 수`, value: `${formatInt(a.high.trials)}회 중 ${formatInt(a.high.mentions)}회`, origin: 'genrank' },
         { label: `${withModel(a.low.name, a.low.model)} 언급 수`, value: `${formatInt(a.low.trials)}회 중 ${formatInt(a.low.mentions)}회`, origin: 'genrank' },
-        { label: `${a.high.name} 언급 비율(95% 구간)`, value: `${formatPct(a.high.rate ?? 0)}(${ciText(a.high.ci)})`, origin: 'calc' },
-        { label: `${a.low.name} 언급 비율(95% 구간)`, value: `${formatPct(a.low.rate ?? 0)}(${ciText(a.low.ci)})`, origin: 'calc' },
+        { label: `${a.high.name} 언급 비율(95% 신뢰구간)`, value: `${formatPct(a.high.rate ?? 0)}(${ciText(a.high.ci)})`, origin: 'calc' },
+        { label: `${a.low.name} 언급 비율(95% 신뢰구간)`, value: `${formatPct(a.low.rate ?? 0)}(${ciText(a.low.ci)})`, origin: 'calc' },
         { label: '두 서비스의 차이', value: formatPt(a.gap), origin: 'calc' },
         { label: `${a.entity.name} 전국 순위`, value: `${a.rank}위`, origin: 'genrank' },
       ];
@@ -320,7 +324,6 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
   const text = textFor(a, catName);
   const facts = factsFor(a, data);
   facts.push({ label: '중요도(변동 크기 x 관심도 x 순위 높이)', value: s.importance.toFixed(3), origin: 'calc' });
-  const hasCalc = facts.some((f) => f.origin !== 'genrank' && !f.label.startsWith('중요도'));
   const continuity = cfg.detect.methodologyContinuity;
   const minTrials = cfg.detect.split.minTrials;
   const labels = cfg.site.surfaceLabels;
@@ -372,7 +375,7 @@ export function buildCard(s: Scored, data: WeekData, cfg: Config): Card {
     title: text.title,
     body: text.body,
     template: text.template,
-    quote: `${text.body} (출처: GenRank.com, 측정 주 ${week}${hasCalc ? '. 비율과 합계는 AI 추천 이변 노트의 자체 계산값' : ''})`,
+    quote: `${text.body} (출처: GenRank.com, 측정 주 ${week}${text.calc.length ? `. ${calcSubject(text.calc)} AI 추천 이변 노트의 자체 계산값` : ''})`,
     importance: s.importance,
     magnitude: s.magnitude,
     interest: s.interest,

@@ -60,6 +60,11 @@ export function formatPct(ratio: number, digits = 1): string {
   return `${(ratio * 100).toFixed(digits)}%`;
 }
 
+// 0.032, 0.242 -> '3.2~24.2%'
+export function formatPctRange(lo: number, hi: number, digits = 1): string {
+  return `${(lo * 100).toFixed(digits)}~${formatPct(hi, digits)}`;
+}
+
 // 0.12 -> '12.0%p'
 export function formatPt(ratio: number, digits = 1): string {
   return `${(Math.abs(ratio) * 100).toFixed(digits)}%p`;

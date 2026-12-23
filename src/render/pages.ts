@@ -6,7 +6,7 @@ import { KIND_LABEL, KIND_ORDER, KIND_SHORT } from '../detect/types.ts';
 import type { Status } from '../store/store.ts';
 import { esc } from '../util/html.ts';
 import { withModel } from '../util/surface.ts';
-import { formatInt, formatPct } from '../util/korean.ts';
+import { formatInt, formatPct, formatPctRange, josa } from '../util/korean.ts';
 import { formatKst, formatWeekLong, formatWeekShort } from '../util/week.ts';
 import { barsSvg, rankLineSvg } from './svg.ts';
 import { TYPE_HINT, TYPE_LABEL } from '../cards/templates.ts';
@@ -101,9 +101,9 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   const flags: string[] = [];
   const lines: string[] = [];
   lines.push(
-    `<p>측정 주 ${esc(wb.week)}(${formatWeekLong(wb.week)} 일요일 시작), ${confirmed ? 'GenRank 측정 완료로 확정된 숫자' : '측정 완료 전 숫자'}입니다.` +
+    `<p>측정 주 ${esc(wb.week)}(${formatWeekLong(wb.week)} 일요일 시작)의 숫자이며, ${confirmed ? 'GenRank 측정 완료로 확정되었습니다' : '아직 GenRank 측정 완료 전입니다'}.` +
       (m?.finishedAt ?? m?.updatedAt ? ` 마지막 수집 ${esc(formatKst((m?.finishedAt ?? m?.updatedAt)!))}.` : '') +
-      ` 화면은 수집한 응답으로 미리 만든 것이라 열 때마다 API를 부르지 않습니다.</p>`,
+      ` 화면은 수집한 응답으로 미리 만들어 두므로 열 때마다 API를 호출하지 않습니다.</p>`,
   );
   lines.push(
     `<p>${wb.data.prevCategories ? `1위가 바뀐 카테고리 ${wb.leaderChanges.length}곳, ` : ''}기준을 넘은 변화 ${wb.candidates}건 가운데 AI 답변 원문이 있는 ${wb.eligible}건에서 중요도가 높은 ${wb.cards.length}건을 카드로 올렸습니다. 고른 기준은 <a href="${isIndex ? '' : '../../'}about.html">기준과 한계</a>에 있습니다.</p>`,
@@ -143,7 +143,7 @@ function statusBlock(site: Site, wb: WeekBuild, isIndex: boolean): string {
   if (wb.data.stale.length > 0) {
     flags.push(`지연 응답 ${wb.data.stale.length}건`);
     lines.push(
-      `<p>GenRank가 제때 답하지 못해 이전에 계산해 둔 값으로 받은 응답이 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
+      `<p>GenRank가 제때 응답하지 못해 이전에 계산해 둔 값을 보낸 경우가 ${wb.data.stale.length}건 있습니다. 해당 숫자는 다음 수집에서 다시 확인합니다.</p>`,
     );
   }
   const summary =
@@ -175,7 +175,7 @@ ${srcLine(card)}
 function scopeSentence(wb: WeekBuild): string {
   const total = wb.data.categories?.total ?? wb.data.byKey.size;
   const targets = wb.data.manifest?.targets.length ?? wb.data.byKey.size;
-  return `기자와 마케터를 위한 주간 리포트입니다. ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 관심 상위 ${formatInt(targets)}개는 세부 지표까지 봐 크게 움직인 곳만 골랐습니다.`;
+  return `기자와 마케터를 위한 주간 리포트입니다. ${formatInt(total)}개 카테고리 전체의 1위를 매주 대조하고, 그중 ${formatInt(targets)}개를 세부 대상으로 골라 크게 움직인 곳을 카드로 올렸습니다.`;
 }
 
 export function reportPage(site: Site, wb: WeekBuild | null, o: { root: string; isIndex: boolean }): string {
@@ -239,11 +239,11 @@ function chartTable(spec: ChartSpec): string {
   const hasCi = spec.rows.some((r) => r.ci !== null);
   const fmt = (v: number) => (spec.unit === 'pct' ? formatPct(v) : formatInt(v));
   return `<div class="table-scroll"><table><caption>${esc(spec.title)}</caption>
-<thead><tr><th scope="col">항목</th><th scope="col">${spec.unit === 'pct' ? '비율(자체 계산값)' : '합계(자체 계산값)'}</th>${hasCi ? '<th scope="col">95% 구간</th>' : ''}${hasPrev ? '<th scope="col">지난주(자체 계산값)</th>' : ''}<th scope="col">원값</th></tr></thead>
+<thead><tr><th scope="col">항목</th><th scope="col">${spec.valueName ?? (spec.unit === 'pct' ? '비율' : '합계')}(자체 계산값)</th>${hasCi ? '<th scope="col">95% 신뢰구간</th>' : ''}${hasPrev ? '<th scope="col">지난주(자체 계산값)</th>' : ''}<th scope="col">원값</th></tr></thead>
 <tbody>${spec.rows
     .map(
       (r) =>
-        `<tr><th scope="row">${esc(r.label)}</th><td class="num">${fmt(r.value)}</td>${hasCi ? `<td class="num">${r.ci ? `${formatPct(r.ci[0])}에서 ${formatPct(r.ci[1])}` : ''}</td>` : ''}${hasPrev ? `<td class="num">${r.prev === null ? '' : fmt(r.prev)}</td>` : ''}<td>${esc(r.note)}</td></tr>`,
+        `<tr><th scope="row">${esc(r.label)}</th><td class="num">${fmt(r.value)}</td>${hasCi ? `<td class="num">${r.ci ? formatPctRange(r.ci[0], r.ci[1]) : ''}</td>` : ''}${hasPrev ? `<td class="num">${r.prev === null ? '' : fmt(r.prev)}</td>` : ''}<td>${esc(r.note)}</td></tr>`,
     )
     .join('')}</tbody></table></div>`;
 }
@@ -255,7 +255,7 @@ function figure(spec: ChartSpec, cfg: Config, id: string, week: string): string 
 <div class="chart-lg">${chartSvg(spec, cfg, id, false)}</div>
 <figcaption>${esc(spec.caption)} 출처: GenRank.com, 측정 주 ${esc(week)}.</figcaption>
 </figure>
-<details><summary>그래프 수치 표로 보기</summary>${chartTable(spec)}</details>`;
+<details><summary>그래프 수치를 표로 보기</summary>${chartTable(spec)}</details>`;
 }
 
 const COUNT_WORD = ['', '한', '두', '세', '네', '다섯', '여섯', '일곱', '여덟', '아홉', '열'];
@@ -271,7 +271,8 @@ export function orderRows(card: Card): { label: string | null; value: string }[]
   const rows: { label: string | null; value: string }[] = [];
   const values = ok.map(valueOf);
   if (ok.length > 1 && new Set(values).size === 1) {
-    rows.push({ label: null, value: `${others.length ? '답변이 있는 ' : ''}${countWord(ok.length)} 서비스 모두 ${values[0]}` });
+    const who = `${others.length ? '답변이 있는 ' : ''}${countWord(ok.length)} 서비스`;
+    rows.push({ label: null, value: values[0] === '나오지 않음' ? `${who} 답변 모두에 나오지 않음` : `${who} 답변에서 모두 ${values[0]}` });
   } else {
     const counts = new Map<string, number>();
     for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
@@ -424,47 +425,47 @@ export function aboutPage(site: Site): string {
     description: '이변을 고르는 기준, 자체 계산값 구분, 데이터 한계. 출처: GenRank.com',
     body: `<h1>기준과 한계</h1>
 <div class="prose">
-<p class="intro">이 화면은 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자가 자체 계산값인지, 무엇을 알 수 없는지를 적습니다.</p>
+<p class="intro">이 화면에서는 카드를 어떤 기준으로 고르는지, 어떤 숫자가 GenRank.com 원값이고 어떤 숫자가 자체 계산값인지, 무엇을 알 수 없는지를 설명합니다.</p>
 
 <h2>수집 범위</h2>
-<p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답에 나온 브랜드를 세어 카테고리별 순위를 냅니다. 이 서비스는 한 주의 측정이 완료(<code>/runs</code>의 completed)된 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
+<p>GenRank.com은 매주 같은 질문을 AI 서비스 여러 곳에 묻고 답변에 나온 브랜드를 세어 카테고리별 순위를 산출합니다. 이 서비스는 GenRank의 측정 상태가 완료로 바뀐 뒤 그 주 응답을 받아 저장하고 화면을 미리 만듭니다.</p>
 <ul>
-<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 <code>/categories</code> 응답으로 받아 지난주 저장분과 대조합니다.</li>
-<li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고르고 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
-<li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 업종, ${c.collect.regionalQuestionLimit}개 질문을 받고, 한 업종이 질문을 다 쓰지 않도록 업종마다 나눠 받습니다.</li>
-<li>답변 원문은 카드를 고른 뒤 받습니다. 고른 카드의 카테고리를 먼저, 나머지 후보 카테고리를 중요도 순으로 채워 최대 ${formatInt(c.cards.max * c.collect.cardQuestionsPerCard)}개(카드 최대 장수의 ${c.collect.cardQuestionsPerCard}배, 예시 초기값, 조정 가능) 카테고리의 대표 질문 답변을 받고, 대표 질문의 답변이 모두 비었으면 다음 질문을 받습니다(카테고리마다 질문 ${c.collect.cardQuestionTries}개까지).</li>
+<li>카테고리 전체(${wb ? `이번 주 ${formatInt(total)}개` : '전체'})의 1위를 카테고리 목록 응답으로 받아 지난주 저장분과 대조합니다.</li>
+<li>1위가 바뀐 카테고리를 먼저 넣고, 나머지는 최상위 분류(제품, 서비스, 장소, 콘텐츠, 소프트웨어 등)마다 돌아가며 질문 수가 많은 순으로 채워 최대 ${c.collect.targetCount}개(예시 초기값, 조정 가능)를 세부 대상으로 고릅니다. 세부 대상마다 순위표, 순위 추이, AI 서비스별 언급 수, 이번 주와 지난주 인용 출처를 받습니다.${wb ? ` 이번 주 세부 대상은 ${formatInt(targets)}개입니다.` : ''}</li>
+<li>지역 질문은 최대 ${c.collect.regionalLeafLimit}개 카테고리, ${c.collect.regionalQuestionLimit}개까지 받으며, 한 카테고리에 몰리지 않도록 카테고리마다 나눠 받습니다.</li>
+<li>답변 원문은 카드 후보를 정한 뒤 받습니다. 대상은 최대 ${formatInt(c.cards.max * c.collect.cardQuestionsPerCard)}개(카드 최대 장수의 ${c.collect.cardQuestionsPerCard}배, 예시 초기값, 조정 가능) 카테고리이며, 답변 유무를 따지지 않고 고른 카드의 카테고리를 먼저 넣고 나머지 후보 카테고리를 중요도 순으로 채웁니다. 카테고리마다 대표 질문의 답변을 받고, 대표 질문의 답변이 모두 비었으면 다음 질문을 받습니다(카테고리마다 질문 ${c.collect.cardQuestionTries}개까지).</li>
 <li>세부 대상에 들지 않은 카테고리는 1위 대조만 하므로 그 밖의 변화는 카드에 나오지 않습니다.</li>
 </ul>
 
 <h2>이변을 고르는 기준</h2>
 <div class="table-scroll"><table>
-<thead><tr><th scope="col">종류</th><th scope="col">기준(예시 초기값, 조정 가능)</th><th scope="col">쓰는 자료</th></tr></thead>
+<thead><tr><th scope="col">종류</th><th scope="col">기준(예시 초기값, 조정 가능)</th><th scope="col">사용 자료</th></tr></thead>
 <tbody>
 <tr><th scope="row">${KIND_LABEL.rank}</th><td>1위가 바뀐 경우, 상위 ${d.rank.topN}위 안에서 ${d.rank.bigMoveMin}계단 이상 움직인 경우, 지난주 순위가 없던 브랜드가 ${d.rank.newEntryMaxRank}위 안에 든 경우. 방법론 메이저 버전이 바뀐 주는 지난주와 비교하지 않으며, 4.x부터 7.x까지는 이어진 것으로 봅니다(API 문서 2.9.4).</td><td>순위표, 순위 추이</td></tr>
 <tr><th scope="row">${KIND_LABEL.split}</th><td>상위 ${d.split.topN}위 브랜드의 서비스별 언급 비율 차이가 ${Math.round(d.split.minGap * 100)}%p 이상인 경우, 또는 한 서비스에서 ${pct(d.split.onlyHighMin)} 이상이고 나머지 서비스에서는 모두 ${pct(d.split.onlyLowMax)} 이하인 경우. 답변이 ${d.split.minTrials}건 미만인 서비스는 비율을 계산하지 않고, 두 서비스의 95% 신뢰구간이 겹치면 고르지 않습니다.</td><td>AI 서비스별 언급 수(최근 4주)</td></tr>
-<tr><th scope="row">${KIND_LABEL.regional}</th><td>지역 질문에서 4주 언급 수 합이 가장 많은 지역 브랜드가, 이름이 같은 전국 브랜드 기준으로 전국 ${d.regional.minNationalRank}위 이하이거나 전국 순위표에 없는 경우. 같은 업종 지역 질문이 ${d.regional.minRegionsForPeerCompare}곳 이상이면 다른 지역들과 최다 언급이 다른 곳도 고릅니다. 4주 언급 합이 ${d.regional.minMentions}회 미만이면 보지 않습니다.</td><td>지역 목록, 지역 질문 결과, 전국 순위표</td></tr>
-<tr><th scope="row">${KIND_LABEL.citation}</th><td>출처 유형 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직인 경우, 가장 많이 인용된 도메인이 바뀐 경우. 비중 변화는 두 주의 95% 신뢰구간이 겹치지 않을 때만 봅니다. 답변이 ${d.citation.minAnswers}건 미만이면 보지 않습니다.</td><td>이번 주와 지난주 인용 출처</td></tr>
+<tr><th scope="row">${KIND_LABEL.regional}</th><td>지역 질문에서 4주 언급 수 합이 가장 많은 지역 브랜드가 전국 ${d.regional.minNationalRank}위 이하(이름이 같은 전국 브랜드 기준)이거나 전국 순위표에 없는 경우. 같은 카테고리 지역 질문이 ${d.regional.minRegionsForPeerCompare}개 이상이면 다른 지역과 최다 언급이 다른 곳도 고릅니다. 4주 언급 수 합이 ${d.regional.minMentions}회 미만이면 제외합니다.</td><td>지역 목록, 지역 질문 결과, 전국 순위표</td></tr>
+<tr><th scope="row">${KIND_LABEL.citation}</th><td>출처 유형 비중이 지난주보다 ${d.citation.minTypeShiftPt}%p 이상 움직인 경우, 가장 많이 인용된 도메인이 바뀐 경우. 비중 변화는 두 주의 95% 신뢰구간이 겹치지 않을 때만 봅니다. 답변이 ${d.citation.minAnswers}건 미만이면 제외합니다.</td><td>이번 주와 지난주 인용 출처</td></tr>
 </tbody></table></div>
 
 <h2>작은 표본의 비율 비교</h2>
-<p>AI 서비스별 언급 수는 서비스마다 4주에 수십 번 묻는 정도라 표본이 작습니다. 예를 들어 32번 가운데 13번 언급된 비율 40.6%는 실제로는 25%에서 58% 사이일 수 있습니다. 그래서 비율마다 95% 신뢰구간(Wilson 점수 구간)을 계산하고, 비율 차이가 기준을 넘더라도 두 서비스의 구간이 겹치면 분열로 보지 않습니다. 출처 이동도 같은 방식으로, 출처 유형 비중의 이번 주와 지난주 구간이 겹치지 않을 때만 이동으로 봅니다. 카드 상세의 막대 위 가는 선이 이 구간이고, 옆에 "32회 중 13회" 같은 원값을 함께 적습니다.</p>
+<p>AI 서비스별 언급 수는 서비스마다 4주 동안 수십 회 질문하는 정도여서 표본이 작습니다. 예를 들어 32회 가운데 13회 언급된 비율 40.6%는 실제로는 25%에서 58% 사이일 수 있습니다. 그래서 비율마다 95% 신뢰구간(Wilson 점수 구간)을 계산하고, 비율 차이가 기준을 넘더라도 두 서비스의 구간이 겹치면 분열로 보지 않습니다. 출처 이동도 같은 방식으로, 출처 유형 비중의 이번 주와 지난주 구간이 겹치지 않을 때만 이동으로 봅니다. 카드 상세의 막대 위 가는 선이 이 구간이고, 옆에 "32회 중 13회" 같은 원값을 함께 적습니다.</p>
 
 <h2>중요도와 카드 순서</h2>
 <p>중요도 = 변동 크기 x 카테고리 관심도 x 순위 높이</p>
 <ul>
-<li>변동 크기: 1위 교체는 ${c.score.leaderChangeBase}에 직전 1위가 연속으로 지킨 주마다 ${c.score.leaderTenureStep}를 더하고(최대 ${c.score.leaderTenureCap}주), 순위 변동은 움직인 계단 수를 ${c.score.moveDivisor}로 나눕니다. 분열은 비율 차이, 지역 이변은 전국 순위 차이, 출처 이동은 비중 변화(%p)를 ${c.score.citationShiftDivisor}로 나눈 값입니다.</li>
-<li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)를 로그로 눌러 ${c.score.interestFloor}에서 1 사이로 맞춘 값입니다.</li>
+<li>변동 크기: 1위 교체는 ${c.score.leaderChangeBase}에 직전 1위의 연속 1위 기간 1주마다 ${josa(String(c.score.leaderTenureStep), '을/를')} 더합니다(최대 ${c.score.leaderTenureCap}주). 순위 변동은 움직인 계단 수를 ${josa(String(c.score.moveDivisor), '으로/로')} 나눕니다. 분열은 비율 차이, 지역 이변은 전국 순위 차이, 출처 이동은 비중 변화(%p)를 ${josa(String(c.score.citationShiftDivisor), '으로/로')} 나눈 값입니다.</li>
+<li>카테고리 관심도: GenRank가 주는 카테고리 질문 수(전국과 지역)에 로그를 적용해 ${c.score.interestFloor}에서 1 사이로 조정한 값입니다.</li>
 <li>순위 높이: 1을 해당 브랜드 순위의 제곱근으로 나눈 값입니다. 특정 브랜드가 없는 카드는 ${c.score.rankHeightFallback}을 씁니다.</li>
-<li>카드는 한 주에 ${c.cards.min}장에서 ${c.cards.max}장을 목표로 합니다. 후보가 있는 종류는 중요도가 높은 카드를 ${c.cards.minPerKind}장까지 먼저 넣고 나머지를 중요도 순으로 채우며, 종류별 상한(${KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${c.cards.maxPerKind[k]}장`).join(', ')})과 한 카테고리 ${c.cards.maxPerCategory}장 상한을 지킵니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
+<li>카드 수는 한 주에 ${c.cards.min}~${c.cards.max}장을 목표로 합니다. 후보가 있는 종류는 중요도가 높은 카드를 ${c.cards.minPerKind}장까지 먼저 넣고 나머지를 중요도 순으로 채우며, 종류별 상한(${KIND_ORDER.map((k) => `${KIND_LABEL[k]} ${c.cards.maxPerKind[k]}장`).join(', ')})과 한 카테고리 ${c.cards.maxPerCategory}장 상한을 지킵니다. 기준을 넘은 변화가 적은 주에는 카드가 그보다 적습니다.</li>
 <li>답변 원문은 숫자 변화의 근거이므로, 발췌할 AI 답변이 없는 후보는 카드로 고르지 않습니다. 이 조건이 종류별 최소 장수보다 앞서므로, 답변을 받지 못한 종류는 카드가 최소 장수보다 적거나 없을 수 있습니다.</li>
 </ul>
 
 <h2>GenRank 원값과 자체 계산값</h2>
 <ul>
 <li>GenRank 원값: 순위, 지난주 순위, GenRank 점수, 언급 수, 답변 수, 인용한 답변 수, 질문 수, 답변 원문. API 응답의 숫자를 바꾸지 않고 그대로 적습니다.</li>
-<li>자체 계산값: GenRank.com이 준 숫자를 바탕으로 이 서비스가 직접 계산한 값으로, GenRank.com의 결과가 아닙니다. 서비스별 언급 비율(언급 수 / 답변 수), 출처 유형 비중, 지역 질문의 4주 언급 합계, 연속 1위 기간, 중요도가 여기에 듭니다. GenRank API는 개수만 제공하고 비율을 제공하지 않으므로 화면의 비율은 모두 자체 계산값입니다.</li>
+<li>자체 계산값: GenRank.com이 준 숫자를 바탕으로 이 서비스가 직접 계산한 값으로, GenRank.com의 결과가 아닙니다. 서비스별 언급 비율(언급 수 / 답변 수), 출처 유형 비중, 지역 질문의 4주 언급 합계, 연속 1위 기간, 중요도가 이에 해당합니다. GenRank API는 개수만 제공하고 비율을 제공하지 않으므로 화면의 비율은 모두 자체 계산값입니다.</li>
 <li>추정: 지역 브랜드와 전국 브랜드는 GenRank에서 서로 다른 개체입니다. 둘을 같은 브랜드로 묶는 것은 지역 브랜드 이름에서 지역명을 뗀 뒤 전국 브랜드 이름과 대조한 결과이며 틀릴 수 있습니다.</li>
-<li>카드 문장은 언어 모델로 만들지 않고 종류별 문장 틀에 API 숫자를 넣어 만듭니다. 그래서 화면 숫자는 같은 주 API 응답과 같습니다.</li>
+<li>카드 문장은 언어 모델로 만들지 않고 종류별 문장 틀에 API 숫자를 넣어 만듭니다. 따라서 화면의 GenRank 원값은 같은 주 API 응답과 같습니다.</li>
 </ul>
 
 <h2>읽을 때 주의할 점</h2>
@@ -480,8 +481,8 @@ export function aboutPage(site: Site): string {
 <li>순위표, 순위 추이, 서비스별 언급 수는 전국 기준만 있습니다. 지역은 질문 단위로만 볼 수 있습니다.</li>
 <li>순위 추이는 API가 보관한 주(최대 ${c.collect.historyWeeks}주) 가운데 한 번이라도 상위 ${c.collect.historyTop}위에 든 브랜드만 받습니다. 그 브랜드가 ${c.collect.historyTop}위 밖으로 내려간 주의 순위도 함께 받으므로 그래프 세로축이 ${c.collect.historyTop}위보다 깊어질 수 있고, 순위 기록이 없는 주는 비워 둡니다.</li>
 <li>2026-10-18 이전 주는 인용 출처의 서비스별 집계가 없어 출처 이동을 비교하지 않습니다.</li>
-<li>지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻입니다(API 문서 previous_rank).</li>
-<li>GenRank가 제때 답하지 못해 이전에 계산해 둔 값을 보낸 응답(X-GenRank-Stale)은 화면 위쪽에 따로 알립니다.</li>
+<li>지난주 순위가 없다는 것은 새로 들어왔거나 지난주와 비교할 수 없다는 뜻입니다(API 문서의 지난주 순위 항목 설명).</li>
+<li>GenRank가 제때 응답하지 못해 이전에 계산해 둔 값을 보낸 경우(X-GenRank-Stale)는 화면 위쪽에 따로 알립니다.</li>
 <li>하루 호출 한도 때문에 한 주의 수집이 하루에 끝나지 않을 수 있습니다. 이때는 받은 만큼으로 화면을 만들고 남은 카테고리를 다음 실행에 이어 받습니다.</li>
 </ul>
 
@@ -493,7 +494,7 @@ export function aboutPage(site: Site): string {
 <h2>출처와 이용 조건</h2>
 <ul>
 <li>모든 숫자와 답변 원문의 출처는 GenRank.com입니다. 데이터 화면과 카드마다 "출처: GenRank.com"과 측정 주를 적습니다.</li>
-<li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 뗀 값을 GenRank.com의 결과처럼 보이지 않도록 자체 계산값을 구분해 적고, 답변 원문은 짧게 발췌한 뒤 GenRank.com 카테고리 페이지로 잇습니다.</li>
+<li>GenRank.com 데이터 이용 조건(<a href="${esc(c.site.termsUrl)}" rel="noopener">이용약관 3조</a>)에 따라 바꾼 값이나 일부만 발췌한 값이 GenRank.com의 결과처럼 보이지 않도록 자체 계산값을 구분해 적습니다. 답변 원문은 짧게 발췌한 뒤 GenRank.com 카테고리 페이지로 연결합니다.</li>
 <li>답변 발췌는 굵게 표시, 링크 문법, 표 기호, 각주 번호, "[강조 표시 시작]" 같은 서식 기호와 주소 뒤의 추적용 꼬리표만 걷어 내고 표의 행은 칸을 쉼표로 이은 평문으로 바꾸며, 낱말은 바꾸지 않습니다.</li>
 <li>GenRank.com의 측정 방법은 <a href="${esc(c.site.methodologyUrl)}" rel="noopener">방법론 페이지</a>에 있습니다.</li>
 </ul>
